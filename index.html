@@ -1,0 +1,1800 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бортовой монитор</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: instrument cluster on top (two gauges), sensor tiles below, then trip / alerts / fault codes. Single dark world. */
+:root {
+  --bg: #0d1013;
+  --panel: #151a1f;
+  --panel-2: #1b2127;
+  --line: #262e36;
+  --text: #e9eef2;
+  --muted: #8794a0;
+  --accent: #4cc2ff;
+  --amber: #ffb02e;
+  --good: #3ddc97;
+  --crit: #ff5d63;
+  --display: "Exo 2", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font-family: var(--body); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
+header { display: flex; flex-direction: column; gap: 8px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; font-weight: 700; letter-spacing: .02em; }
+.car { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+.car b { color: var(--text); font-weight: 500; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 13px; font-weight: 500; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.pill.live .dot { background: var(--good); box-shadow: 0 0 0 4px rgba(61,220,151,.18); }
+.pill.demo .dot { background: var(--amber); box-shadow: 0 0 0 4px rgba(255,176,46,.18); }
+.pill.err .dot { background: var(--crit); }
+.controls { display: flex; gap: 8px; flex-wrap: wrap; }
+button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; min-height: 44px; cursor: pointer; font-weight: 500; }
+button:hover { border-color: #3a4651; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); color: #04202e; border-color: var(--accent); }
+button.ghost { background: transparent; }
+button:disabled { opacity: .45; cursor: default; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+.notice { border-color: rgba(255,176,46,.45); background: rgba(255,176,46,.07); font-size: 14px; }
+.notice[hidden] { display: none; }
+.cluster { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 6px 2px; }
+.gauge svg { width: 100%; height: auto; display: block; }
+.g-track { fill: none; stroke: #232b33; stroke-width: 11; }
+.g-red { fill: none; stroke: var(--crit); stroke-width: 11; opacity: .55; }
+.g-val { fill: none; stroke: var(--accent); stroke-width: 11; transition: stroke-dasharray .45s ease, stroke .2s; }
+.g-val.hot { stroke: var(--crit); }
+.g-num { font-family: var(--display); font-weight: 700; font-size: 36px; fill: var(--text); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.g-unit { font-family: var(--mono); font-size: 10px; fill: var(--muted); text-anchor: middle; }
+.g-name { font-family: var(--display); font-size: 11px; letter-spacing: .14em; fill: var(--muted); text-anchor: middle; font-weight: 600; }
+.g-tick { font-family: var(--mono); font-size: 9px; fill: var(--muted); text-anchor: middle; dominant-baseline: middle; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 82px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.tile.ok { border-left-color: var(--good); }
+.tile.warn { border-left-color: var(--amber); }
+.tile.crit { border-left-color: var(--crit); }
+.tile .l { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.tile .v { font-family: var(--display); font-weight: 600; font-size: 28px; font-variant-numeric: tabular-nums; line-height: 1; }
+.tile .u { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 5px; font-weight: 400; }
+canvas { width: 100%; height: 170px; display: block; }
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.stat .l { font-size: 12px; color: var(--muted); }
+.stat .v { font-family: var(--display); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.list li { background: var(--panel-2); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; display: flex; gap: 10px; align-items: flex-start; }
+.list time { font-family: var(--mono); font-size: 11.5px; color: var(--muted); flex: none; padding-top: 2px; }
+.empty { color: var(--muted); font-size: 13.5px; }
+.sev { flex: none; font-size: 11px; font-weight: 600; border-radius: 6px; padding: 2px 8px; text-transform: uppercase; letter-spacing: .05em; }
+.sev.info { background: rgba(76,194,255,.16); color: var(--accent); }
+.sev.warn { background: rgba(255,176,46,.16); color: var(--amber); }
+.sev.crit { background: rgba(255,93,99,.18); color: var(--crit); }
+.code { font-family: var(--mono); font-weight: 500; flex: none; min-width: 52px; }
+.dtc-row { flex-direction: column; gap: 4px !important; }
+.dtc-row .h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dtc-row .t { color: var(--muted); font-size: 13px; }
+.head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.head-row h2 { margin: 0; }
+details summary { cursor: pointer; font-weight: 500; min-height: 32px; }
+details p, details li { color: var(--muted); font-size: 13.5px; }
+details ol { padding-left: 20px; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.pids { font-family: var(--mono); font-size: 12px; color: var(--muted); word-break: break-word; }
+footer { color: var(--muted); font-size: 12px; text-align: center; padding: 4px 0 18px; }
+.dtc-group { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; padding: 6px 2px 0; background: none !important; }
+button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: auto; border-color: rgba(76,194,255,.5); color: var(--accent); background: transparent; }
+.loc-view { position: relative; height: 340px; border-radius: 12px; background: var(--panel-2); overflow: hidden; touch-action: none; }
+.loc-view canvas { display: block; width: 100%; height: 100%; }
+.lb { position: absolute; transform: translate(-50%, -50%); font-size: 12px; line-height: 1.2; padding: 3px 7px; border-radius: 6px; background: rgba(13,16,19,.82); color: var(--text); border: 1px solid var(--line); white-space: nowrap; pointer-events: none; }
+.lb.hot { background: rgba(255,93,99,.92); color: #fff; border-color: var(--crit); font-weight: 600; }
+.loc-btns[hidden] { display: none; }
+.loc-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.loc-btns button { min-height: 38px; padding: 0 12px; font-size: 13px; }
+.loc-btns button.on { border-color: var(--accent); color: var(--accent); }
+.loc-text p { margin: 10px 0 0; font-size: 14px; }
+.loc-text b { color: var(--accent); font-weight: 600; }
+.loc-text .note { color: var(--muted); font-size: 12.5px; }
+.pick { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.pick button { text-align: left; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.pick button span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.hist-sum { font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
+.hist-row { justify-content: space-between; align-items: center !important; }
+.hist-row .d { display: flex; flex-direction: column; gap: 2px; }
+.hist-row .d b { font-weight: 500; }
+.hist-row .d span { color: var(--muted); font-size: 12.5px; }
+.hist-row button { min-height: 34px; padding: 0 12px; font-size: 13px; flex: none; }
+.opt { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; font-size: 14px; cursor: pointer; }
+.opt input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+.opt small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.field { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 10px; font-size: 14px; }
+.field input { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; min-height: 44px; width: 150px; }
+.field input.wide { flex: 1; min-width: 200px; width: auto; }
+.field button { min-height: 44px; }
+.svc-row { flex-direction: column; gap: 6px !important; }
+.svc-row .h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; width: 100%; }
+.svc-row .h b { font-weight: 500; }
+.svc-row .st { font-size: 12.5px; color: var(--muted); }
+.svc-row .st.warn { color: var(--amber); } .svc-row .st.crit { color: var(--crit); } .svc-row .st.ok { color: var(--good); }
+.svc-row .f { display: flex; gap: 8px; align-items: center; width: 100%; }
+.svc-row .f input { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; min-height: 38px; width: 130px; }
+.svc-row .f button { min-height: 38px; padding: 0 12px; font-size: 13px; }
+.bat-v { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; }
+.ff { margin-top: 10px; font-size: 13.5px; background: var(--panel-2); border-radius: 10px; padding: 10px; }
+.ff b { color: var(--accent); font-weight: 600; }
+.sub { font-size: 13px; color: var(--muted); margin: 6px 0; }
+.loc-nomodel { height: auto !important; padding: 18px; color: var(--muted); font-size: 14px; }
+@media (max-width: 520px) { .two { grid-template-columns: 1fr; } .g-num { font-size: 34px; } }
+@media (prefers-reduced-motion: reduce) { .g-val { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="top">
+      <h1>Бортовой монитор</h1>
+      <span class="pill" id="status"><span class="dot"></span><span id="statusText">Не подключено</span></span>
+    </div>
+    <div class="car" id="carLine"><b>Nissan Altima 2.5 · 2009</b></div>
+  </header>
+
+  <div class="controls">
+    <button class="primary" id="btnDemo">Демо-режим</button>
+    <button id="btnBle">Подключить адаптер</button>
+    <button class="ghost" id="btnStop" disabled>Отключиться</button>
+  </div>
+
+  <div class="card notice" id="notice" hidden></div>
+
+  <section class="card cluster" aria-label="Скорость и обороты">
+    <div class="gauge" id="gSpeed"></div>
+    <div class="gauge" id="gRpm"></div>
+  </section>
+
+  <section class="tiles" id="tiles" aria-label="Датчики"></section>
+
+  <section class="card">
+    <h2>Последние 90 секунд</h2>
+    <canvas id="chart" aria-label="График скорости и оборотов"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Скорость, км/ч (слева)</span><span><i style="background:var(--amber)"></i>Обороты, об/мин (справа)</span></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <div class="head-row"><h2>Поездка</h2><button class="ghost" id="btnEndTrip" disabled style="min-height:36px;padding:0 12px">Завершить</button></div>
+      <div class="stats" id="tripStats"></div>
+      <ul class="list" id="tripList" style="margin-top:12px"></ul>
+    </section>
+    <section class="card">
+      <h2>Уведомления</h2>
+      <ul class="list" id="alerts"><li class="empty" style="background:none;padding:0">Пока всё в норме.</li></ul>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="head-row"><h2>Коды ошибок</h2><div style="display:flex;gap:8px"><button class="ghost" id="btnClearDtc" disabled style="min-height:40px;padding:0 12px">Сбросить</button><button id="btnDtc" disabled style="min-height:40px">Прочитать ошибки</button></div></div>
+    <ul class="list" id="dtcList"><li class="empty" style="background:none;padding:0">Нажмите «Прочитать ошибки» после запуска демо или подключения.</li></ul>
+    <div id="ffBox"></div>
+  </section>
+
+  <section class="card" id="histCard">
+    <div class="head-row"><h2>История поездок</h2><button class="ghost" id="btnClearHist" style="min-height:36px;padding:0 12px">Очистить</button></div>
+    <div class="hist-sum" id="histSum"></div>
+    <ul class="list" id="histList"></ul>
+  </section>
+
+  <section class="card" id="svcCard">
+    <h2>Обслуживание</h2>
+    <div class="field"><span>Машина:</span><select id="carType" style="font:inherit;color:var(--text);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:0 10px;min-height:44px"><option value="gas">Бензиновая</option><option value="byd">BYD гибрид (DM-i)</option></select></div>
+    <div class="field"><span>Пробег по одометру (ODO) сейчас:</span><input type="number" inputmode="numeric" id="odoIn" placeholder="км"><button id="odoSave">Сохранить</button></div>
+    <div id="bydBox" hidden>
+      <div class="field"><span>Пробег EV:</span><input type="number" inputmode="numeric" id="evIn" placeholder="км"><span>HEV:</span><input type="number" inputmode="numeric" id="hevIn" placeholder="км"><button id="hevSave">Сохранить</button></div>
+      <div class="field"><span>Дата покупки:</span><input type="date" id="buyIn"></div>
+    </div>
+    <div class="sub" id="odoInfo"></div>
+    <ul class="list" id="svcList"></ul>
+  </section>
+
+  <section class="card" id="batCard">
+    <h2>Аккумулятор</h2>
+    <div id="batBox"></div>
+  </section>
+
+  <section class="card" id="servCard">
+    <h2>Для сервиса</h2>
+    <div class="sub">Отчёт для приёмки: VIN, пробег, ошибки, аккумулятор, вариатор и что пора менять. Отправьте мастеру в Telegram или перенесите в «База MK DIRECT».</div>
+    <div class="field"><button id="btnReport">Отправить отчёт</button><button class="ghost" id="btnReportCopy">Скопировать</button></div>
+  </section>
+
+  <section class="card" id="rsCard">
+    <details>
+      <summary>Исследование BYD: найти пробеги EV и HEV (эксперимент)</summary>
+      <div class="sub">Перепишите числа с приборной панели прямо перед проверкой. Приложение ищет их в ответах блоков машины и в обмене данными между ними. Ничего в машину не записывается, только чтение. Делайте на стоянке, зажигание включено (READY).</div>
+      <div class="field"><span>ODO</span><input type="number" inputmode="numeric" id="rsOdo" placeholder="км" style="width:100px"><span>EV</span><input type="number" inputmode="numeric" id="rsEv" placeholder="км" style="width:100px"><span>HEV</span><input type="number" inputmode="numeric" id="rsHev" placeholder="км" style="width:100px"></div>
+      <div class="pick">
+        <button id="rsFind">1. Найти блоки машины<span>~1 мин</span></button>
+        <button id="rsListen">2. Слушать обмен данными<span>30 с</span></button>
+        <button id="rsScan">3. Перебрать параметры блоков<span>долго, можно остановить</span></button>
+      </div>
+      <div class="field"><button class="ghost" id="rsStop" disabled>Стоп</button><button class="ghost" id="rsShare">Отправить лог</button></div>
+      <div class="sub" id="rsStatus">Подключите адаптер к BYD и начните с шага 1.</div>
+      <div class="sub" id="rsEcus"></div>
+      <ul class="list" id="rsHits"><li class="empty" style="background:none;padding:0">Совпадений пока нет.</li></ul>
+    </details>
+  </section>
+
+  <section class="card" id="setCard">
+    <h2>Настройки</h2>
+    <label class="opt"><input type="checkbox" id="optAuto"><span>Подключаться автоматически<small>При запуске и после потери связи: приложение само найдёт адаптер, когда машина заведётся.</small></span></label>
+    <label class="opt"><input type="checkbox" id="optAwake"><span>Не гасить экран при подключении<small>Удобно, если телефон стоит в держателе как бортовой компьютер.</small></span></label>
+    <label class="opt"><input type="checkbox" id="optBg"><span>Работать в фоне<small>Запись поездки продолжается при выключенном экране, в шторке будет уведомление.</small></span></label>
+    <label class="opt"><input type="checkbox" id="optVoice"><span>Голосовые предупреждения<small>Перегрев, вариатор, напряжение, новая ошибка, пора на ТО: телефон скажет вслух.</small></span></label>
+    <div class="field"><span>Цена топлива, сум за литр:</span><input type="number" inputmode="numeric" id="priceIn" placeholder="например 11000"></div>
+    <h2 style="margin-top:14px">Telegram</h2>
+    <div class="sub">1. В Telegram откройте @BotFather, отправьте /newbot и получите токен. 2. Вставьте токен сюда. 3. Откройте своего бота, нажмите «Старт», затем «Привязать».</div>
+    <div class="field"><input class="wide" id="tgToken" placeholder="токен бота, например 123456:ABC..." autocomplete="off"><button id="tgLink">Привязать</button></div>
+    <div class="sub" id="tgInfo"></div>
+    <label class="opt"><input type="checkbox" id="optTg"><span>Присылать уведомления в Telegram<small>Машина заведена, новая ошибка, перегрев, слабый аккумулятор, пора на ТО, итог поездки.</small></span></label>
+  </section>
+
+  <section class="card" id="locCard" hidden>
+    <div class="head-row"><h2 id="locTitle">Где искать</h2><button class="ghost" id="locClose" style="min-height:36px;padding:0 12px">Закрыть</button></div>
+    <div id="locView" class="loc-view" aria-label="3D-схема моторного отсека"></div>
+    <div class="loc-btns">
+      <button id="lvPart" class="on">На деталь</button>
+      <button id="lvTop">Сверху</button>
+      <button id="lvBelow">Снизу</button>
+      <button id="lvSpin">Вращать</button>
+      <button id="lvIn" aria-label="Приблизить" style="min-width:44px;font-size:18px">+</button>
+      <button id="lvOut" aria-label="Отдалить" style="min-width:44px;font-size:18px">−</button>
+    </div>
+    <div class="loc-text">
+      <p><b>Где:</b> <span id="locWhere"></span></p>
+      <p><b>Что проверить:</b> <span id="locCheck"></span></p>
+      <p class="note">Схема для Nissan Altima 2.5 (QR25DE) 2007–2012. Расположение примерное. Вращайте модель пальцем, приближайте двумя пальцами или кнопками + и −.</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Как подключить настоящую машину</summary>
+      <ol id="howTo">
+        <li>Купите BLE-адаптер ELM327 (для iPhone подходят только Bluetooth Low Energy).</li>
+        <li>Вставьте его в разъём OBD2 под рулём и включите зажигание.</li>
+        <li>Откройте отдельную версию этой страницы в браузере Bluefy: обычный Safari на iPhone Bluetooth в браузере не поддерживает.</li>
+        <li>Нажмите «Подключить адаптер». Приложение само узнает, какие параметры отдаёт Altima.</li>
+      </ol>
+      <p>Внутри окна Claude браузер блокирует Bluetooth, поэтому здесь работает только демо-режим.</p>
+    </details>
+    <div id="pidBox" style="margin-top:10px" hidden>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Параметры, которые отдаёт машина</div>
+      <div class="pids" id="pids"></div>
+      <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
+    </div>
+  </section>
+  <footer>Прототип v0.20 · в демо-режиме данные выдуманные, коды ошибок взяты с вашей Altima</footer>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var css = getComputedStyle(document.documentElement);
+  var tok = function (n) { return css.getPropertyValue(n).trim(); };
+
+  /* ---------- Gauges ---------- */
+  function makeGauge(host, o) {
+    var cx = 100, cy = 100, r = 78, A0 = 150, SW = 240;
+    function pt(a, rad) { var t = a * Math.PI / 180; return [cx + rad * Math.cos(t), cy + rad * Math.sin(t)]; }
+    function arc(a0, a1, rad) {
+      var p0 = pt(a0, rad), p1 = pt(a1, rad);
+      return "M" + p0[0].toFixed(2) + " " + p0[1].toFixed(2) + "A" + rad + " " + rad + " 0 " + ((a1 - a0) > 180 ? 1 : 0) + " 1 " + p1[0].toFixed(2) + " " + p1[1].toFixed(2);
+    }
+    var ticks = o.labels.map(function (v) {
+      var p = pt(A0 + SW * v / o.max, r - 17);
+      return '<text class="g-tick" x="' + p[0].toFixed(1) + '" y="' + p[1].toFixed(1) + '">' + (o.tickFmt ? o.tickFmt(v) : v) + '</text>';
+    }).join("");
+    var red = o.red ? '<path class="g-red" d="' + arc(A0 + SW * o.red / o.max, A0 + SW, r) + '"/>' : "";
+    host.innerHTML = '<svg viewBox="0 0 200 150" role="img" aria-label="' + o.name + '">' +
+      '<path class="g-track" d="' + arc(A0, A0 + SW, r) + '"/>' + red +
+      '<path class="g-val" pathLength="100" stroke-dasharray="0 200" d="' + arc(A0, A0 + SW, r) + '"/>' + ticks +
+      '<text class="g-num" x="100" y="102">0</text>' +
+      '<text class="g-unit" x="100" y="119">' + o.unit + '</text>' +
+      '<text class="g-name" x="100" y="141">' + o.name + '</text></svg>';
+    var val = host.querySelector(".g-val"), num = host.querySelector(".g-num");
+    return function (v) {
+      if (v == null) { num.textContent = "—"; val.setAttribute("stroke-dasharray", "0 200"); return; }
+      var f = Math.max(0, Math.min(1, v / o.max));
+      val.setAttribute("stroke-dasharray", (f * 100).toFixed(2) + " 200");
+      val.classList.toggle("hot", !!o.red && v >= o.red);
+      num.textContent = Math.round(v);
+    };
+  }
+  var setSpeed = makeGauge($("#gSpeed"), { max: 200, labels: [0, 50, 100, 150, 200], unit: "км/ч", name: "СКОРОСТЬ" });
+  var setRpm = makeGauge($("#gRpm"), { max: 7000, red: 6000, labels: [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000], tickFmt: function (v) { return v / 1000; }, unit: "об/мин", name: "ОБОРОТЫ" });
+  setSpeed(null); setRpm(null);
+
+  /* ---------- Tiles ---------- */
+  var TILES = [
+    { k: "coolant", l: "Охлаждающая жидкость", u: "°C", d: 0, st: function (v) { return v >= 105 ? "crit" : v >= 98 ? "warn" : v >= 70 ? "ok" : ""; } },
+    { k: "cvt", l: "Масло вариатора", u: "°C", d: 0, st: function (v) { return v >= 110 ? "crit" : v >= 100 ? "warn" : v >= 50 ? "ok" : ""; } },
+    { k: "volt", l: "Напряжение бортсети", u: "В", d: 1, st: function (v, s) { if (!s.rpm) return ""; return v < 12.4 ? "crit" : v < 13.2 ? "warn" : "ok"; } },
+    { k: "load", l: "Нагрузка двигателя", u: "%", d: 0 },
+    { k: "throttle", l: "Положение дросселя", u: "%", d: 0 },
+    { k: "iat", l: "Воздух на впуске", u: "°C", d: 0 },
+    { k: "maf", l: "Расход воздуха (MAF)", u: "г/с", d: 1 },
+    { k: "cons", l: "Расход топлива", u: "", d: 1, custom: true },
+    { k: "ltft", l: "Долговременная коррекция смеси", u: "%", d: 1, st: function (v) { return Math.abs(v) > 15 ? "crit" : Math.abs(v) > 10 ? "warn" : "ok"; } },
+    { k: "stft", l: "Краткосрочная коррекция смеси", u: "%", d: 1 },
+    { k: "fuel", l: "Уровень топлива", u: "%", d: 0, st: function (v) { return v < 10 ? "warn" : ""; } }
+  ];
+  var tilesEl = $("#tiles");
+  TILES.forEach(function (t) {
+    var d = document.createElement("div");
+    d.className = "tile"; d.id = "t-" + t.k;
+    d.innerHTML = '<div class="l">' + t.l + '</div><div><span class="v">—</span><span class="u">' + t.u + '</span></div>';
+    tilesEl.appendChild(d);
+  });
+  function renderTiles(s) {
+    TILES.forEach(function (t) {
+      var el = $("#t-" + t.k), v = s[t.k], vEl = el.querySelector(".v"), uEl = el.querySelector(".u");
+      if (t.k === "cons") {
+        if (s.maf == null) { vEl.textContent = "—"; uEl.textContent = "л/100 км"; el.className = "tile"; return; }
+        var lph = s.maf * 3600 / (14.7 * 745);
+        if ((s.speed || 0) >= 5) { vEl.textContent = Math.min(99.9, lph / s.speed * 100).toFixed(1); uEl.textContent = "л/100 км"; }
+        else { vEl.textContent = lph.toFixed(1); uEl.textContent = "л/ч"; }
+        el.className = "tile"; return;
+      }
+      if (t.k === "cvt") el.hidden = car.cvt === "no";
+      if (v == null || isNaN(v)) { vEl.textContent = "—"; el.className = "tile"; return; }
+      vEl.textContent = v.toFixed(t.d);
+      el.className = "tile " + (t.st ? t.st(v, s) : "");
+    });
+  }
+
+  /* ---------- Chart ---------- */
+  var hist = [], canvas = $("#chart"), ctx = canvas.getContext("2d");
+  function drawChart() {
+    var dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w) return;
+    canvas.width = w * dpr; canvas.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    var L = 34, R = 40, T = 8, B = 8, pw = w - L - R, ph = h - T - B, N = 90;
+    ctx.font = "10px " + tok("--mono"); ctx.textBaseline = "middle";
+    for (var i = 0; i <= 4; i++) {
+      var y = T + ph * i / 4;
+      ctx.strokeStyle = tok("--line"); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+      ctx.fillStyle = tok("--muted"); ctx.textAlign = "right"; ctx.fillText(String(Math.round(160 - 160 * i / 4)), L - 6, y);
+      ctx.textAlign = "left"; ctx.fillText(String(Math.round(8000 - 8000 * i / 4)), L + pw + 6, y);
+    }
+    if (hist.length < 2) return;
+    function xAt(i) { return L + pw * (i + (N - hist.length)) / (N - 1); }
+    function yS(v) { return T + ph * (1 - Math.min(v, 160) / 160); }
+    function yR(v) { return T + ph * (1 - Math.min(v, 8000) / 8000); }
+    ctx.beginPath(); ctx.moveTo(xAt(0), T + ph);
+    hist.forEach(function (p, i) { ctx.lineTo(xAt(i), yS(p.speed)); });
+    ctx.lineTo(xAt(hist.length - 1), T + ph); ctx.closePath();
+    ctx.fillStyle = "rgba(76,194,255,.16)"; ctx.fill();
+    ctx.beginPath(); hist.forEach(function (p, i) { i ? ctx.lineTo(xAt(i), yS(p.speed)) : ctx.moveTo(xAt(i), yS(p.speed)); });
+    ctx.strokeStyle = tok("--accent"); ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); hist.forEach(function (p, i) { i ? ctx.lineTo(xAt(i), yR(p.rpm)) : ctx.moveTo(xAt(i), yR(p.rpm)); });
+    ctx.strokeStyle = tok("--amber"); ctx.lineWidth = 1.5; ctx.stroke();
+    var last = hist[hist.length - 1];
+    ctx.fillStyle = tok("--accent"); ctx.beginPath(); ctx.arc(xAt(hist.length - 1), yS(last.speed), 3.5, 0, 7); ctx.fill();
+  }
+  window.addEventListener("resize", drawChart);
+  drawChart();
+
+  /* ---------- Alerts ---------- */
+  var alertsEl = $("#alerts"), lastAlert = {}, alertCount = 0;
+  function hhmm(t) { var d = new Date(t); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2); }
+  function raise(key, level, text, voice) {
+    if (voice) say(key, voice);
+    if (level === "crit") tgSend(key, text);
+    var now = Date.now();
+    if (lastAlert[key] && now - lastAlert[key] < 30000) return;
+    lastAlert[key] = now;
+    if (!alertCount) alertsEl.innerHTML = "";
+    alertCount++;
+    var li = document.createElement("li");
+    li.innerHTML = '<span class="sev ' + level + '">' + (level === "crit" ? "срочно" : level === "warn" ? "внимание" : "инфо") + '</span><span>' + text + '</span><time style="margin-left:auto">' + hhmm(now) + '</time>';
+    alertsEl.insertBefore(li, alertsEl.firstChild);
+    while (alertsEl.children.length > 6) alertsEl.removeChild(alertsEl.lastChild);
+  }
+  function checkAlerts(s) {
+    if (s.coolant >= 105) raise("hot", "crit", "Перегрев двигателя: " + Math.round(s.coolant) + " °C. Остановитесь и дайте остыть.", "Внимание! Перегрев двигателя. Остановитесь.");
+    else if (s.coolant >= 98) raise("warm", "warn", "Температура охлаждающей жидкости повышена: " + Math.round(s.coolant) + " °C.", "Температура двигателя повышена.");
+    if (s.cvt >= 110) raise("cvthot", "crit", "Масло вариатора " + Math.round(s.cvt) + " °C: коробка может уйти в защитный режим. Снизьте скорость и нагрузку, дайте остыть.", "Внимание! Вариатор перегрелся. Снизьте нагрузку.");
+    else if (s.cvt >= 100) raise("cvtwarm", "warn", "Масло вариатора " + Math.round(s.cvt) + " °C, выше обычного. Не нагружайте коробку.", "Вариатор греется.");
+    if (s.rpm > 400 && s.volt != null && !(car.startT && Date.now() - car.startT < 15000)) {
+      if (s.volt < 12.4) raise("volt", "crit", "Напряжение сети " + s.volt.toFixed(1) + " В при работающем моторе. Проверьте генератор и АКБ.", "Низкое напряжение. Проверьте генератор.");
+      else if (s.volt < 13.2) raise("volt", "warn", "Напряжение сети " + s.volt.toFixed(1) + " В ниже нормы (ожидается 13.5–14.7 В).");
+    }
+    if (s.ltft != null && Math.abs(s.ltft) > 15) raise("ltft", "warn", "Коррекция топливной смеси " + s.ltft.toFixed(1) + " %: возможен подсос воздуха или проблема с топливоподачей.");
+  }
+
+  /* ---------- Trips ---------- */
+  var trip = null, trips = [], prev = null, stillSince = null;
+  function fmtDur(sec) { var m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ":" + ("0" + s).slice(-2); }
+  function tripSummary(t) {
+    var avg = t.time > 0 ? t.dist / (t.time / 3600) : 0;
+    var cons = t.dist > 0.3 && t.fuel > 0 ? (t.fuel / t.dist * 100) : null;
+    return { avg: avg, cons: cons };
+  }
+  function renderTrip() {
+    var t = trip || { time: 0, dist: 0, max: 0, fuel: 0, brake: 0, accel: 0 }, s = tripSummary(t);
+    var items = [
+      ["Время", fmtDur(t.time)], ["Путь", t.dist.toFixed(2) + " км"],
+      ["Средняя скорость", s.avg.toFixed(0) + " км/ч"], ["Максимум", Math.round(t.max) + " км/ч"],
+      ["Расход", s.cons != null ? s.cons.toFixed(1) + " л/100" : "—"], ["Резкие манёвры", t.brake + t.accel + ""],
+      ["Топливо", t.fuel.toFixed(2) + " л"], ["Стоимость", price() ? fmtSum(t.fuel * price()) : "укажите цену"]
+    ];
+    $("#tripStats").innerHTML = items.map(function (i) { return '<div class="stat"><div class="l">' + i[0] + '</div><div class="v">' + i[1] + '</div></div>'; }).join("");
+    $("#btnEndTrip").disabled = !trip;
+    $("#tripList").innerHTML = trips.slice(0, 4).map(function (x) {
+      var q = tripSummary(x);
+      return '<li><time>' + hhmm(x.start) + '</time><span>' + x.dist.toFixed(1) + ' км · ' + fmtDur(x.time) + (q.cons != null ? ' · ' + q.cons.toFixed(1) + ' л/100' : '') + '</span></li>';
+    }).join("");
+  }
+  function endTrip() {
+    if (!trip) return;
+    if (trip.dist > 0.05) {
+      trips.unshift(trip);
+      if (!trip.demo) {
+        saveTrip(trip);
+        if (trip.dist > 0.3) { var q = tripSummary(trip); tgSend(null, "Поездка завершена: " + trip.dist.toFixed(1) + " км за " + fmtDur(trip.time) + (q.cons != null ? ", расход " + q.cons.toFixed(1) + " л/100" : "") + (price() ? ", топливо " + fmtSum(trip.fuel * price()) : "") + (trip.maxCvt != null ? ", вариатор до " + trip.maxCvt + " °C" : "") + "."); }
+      }
+    }
+    trip = null; renderTrip();
+  }
+  function updateTrip(s, now) {
+    var dt = prev ? Math.min(5, (now - prev.t) / 1000) : 0;
+    if (prev && dt > 0.2) {
+      var acc = (s.speed - prev.speed) / dt;
+      if (trip) {
+        if (acc < -14) { trip.brake++; raise("brake", "info", "Резкое торможение: " + Math.round(-acc) + " км/ч за секунду."); }
+        if (acc > 12) { trip.accel++; raise("accel", "info", "Резкий разгон: +" + Math.round(acc) + " км/ч за секунду."); }
+      }
+    }
+    if (!trip && s.speed >= 5) trip = { start: now, time: 0, dist: 0, max: 0, fuel: 0, brake: 0, accel: 0, demo: !!demo, samples: [], lastS: 0, maxCool: null, minVolt: null, maxCvt: null };
+    if (trip) {
+      trip.time += dt; trip.dist += s.speed / 3600 * dt; trip.max = Math.max(trip.max, s.speed);
+      if (s.cvt != null) trip.maxCvt = Math.max(trip.maxCvt == null ? -99 : trip.maxCvt, Math.round(s.cvt));
+      if (s.coolant != null) trip.maxCool = Math.max(trip.maxCool == null ? -99 : trip.maxCool, Math.round(s.coolant));
+      if (s.volt != null && s.rpm > 400) trip.minVolt = Math.min(trip.minVolt == null ? 99 : trip.minVolt, +s.volt.toFixed(2));
+      if (now - trip.lastS >= 5000 && trip.samples.length < 720) {
+        trip.lastS = now;
+        trip.samples.push([Math.round((now - trip.start) / 1000), Math.round(s.speed), Math.round(s.rpm), s.coolant != null ? Math.round(s.coolant) : "", s.volt != null ? +s.volt.toFixed(2) : "", s.load != null ? Math.round(s.load) : "", s.cvt != null ? Math.round(s.cvt) : ""]);
+      }
+      if (s.maf != null) trip.fuel += (s.maf * 3600 / (14.7 * 745)) / 3600 * dt;
+      if (s.speed < 2) { if (stillSince == null) stillSince = now; if (now - stillSince > 60000) { endTrip(); stillSince = null; } } else stillSince = null;
+    }
+    prev = { t: now, speed: s.speed };
+    renderTrip();
+  }
+
+  /* ---------- Sample sink ---------- */
+  function onSample(s) {
+    var now = Date.now();
+    setSpeed(s.speed); setRpm(s.rpm);
+    renderTiles(s);
+    if (s.speed != null && s.rpm != null) {
+      hist.push({ speed: s.speed, rpm: s.rpm }); if (hist.length > 90) hist.shift(); drawChart();
+      updateTrip(s, now);
+    }
+    checkAlerts(s);
+    if (bgOn && link && now - lastBg > 20000) {
+      lastBg = now;
+      bgUpdate(Math.round(s.speed || 0) + " км/ч · " + Math.round(s.rpm || 0) + " об/мин" + (s.coolant != null ? " · ОЖ " + Math.round(s.coolant) + " °C" : "") + (trip ? " · поездка " + trip.dist.toFixed(1) + " км" : ""));
+    }
+  }
+
+  /* ---------- Status ---------- */
+  var statusEl = $("#status");
+  function setStatus(kind, text) { statusEl.className = "pill " + kind; $("#statusText").textContent = text; }
+  function showNotice(html) { var n = $("#notice"); if (html) { n.innerHTML = html; n.hidden = false; } else n.hidden = true; }
+
+  /* ---------- Fault codes ---------- */
+  var DTC = {
+    P0011: ["Фаза газораспределения (бл.1): опережение", "warn", "Проверьте уровень и состояние масла, клапан VVT."],
+    P0113: ["Датчик температуры воздуха на впуске: высокий сигнал", "info", "Обычно обрыв или плохой контакт датчика."],
+    P0128: ["Охлаждающая жидкость не достигает рабочей температуры", "warn", "Чаще всего залипший открытым термостат."],
+    P0133: ["Кислородный датчик (бл.1, дат.1): медленный отклик", "warn", "Датчик стареет, возрастает расход топлива."],
+    P0135: ["Нагреватель кислородного датчика (бл.1, дат.1)", "warn", "Неисправен подогрев датчика."],
+    P0171: ["Бедная смесь (блок 1)", "warn", "Подсос воздуха, загрязнённый MAF или низкое давление топлива."],
+    P0172: ["Богатая смесь (блок 1)", "warn", "Форсунки, датчик MAF или кислородный датчик."],
+    P0300: ["Пропуски зажигания в нескольких цилиндрах", "crit", "Не ездите долго: можно убить катализатор."],
+    P0301: ["Пропуски зажигания, цилиндр 1", "crit", "Свеча, катушка или форсунка этого цилиндра."],
+    P0302: ["Пропуски зажигания, цилиндр 2", "crit", "Свеча, катушка или форсунка этого цилиндра."],
+    P0303: ["Пропуски зажигания, цилиндр 3", "crit", "Свеча, катушка или форсунка этого цилиндра."],
+    P0304: ["Пропуски зажигания, цилиндр 4", "crit", "Свеча, катушка или форсунка этого цилиндра."],
+    P0335: ["Датчик положения коленвала", "crit", "Мотор может заглохнуть или не завестись."],
+    P0340: ["Датчик положения распредвала", "warn", "Возможны затруднённый пуск и нестабильная работа."],
+    P0420: ["Низкая эффективность катализатора (блок 1)", "warn", "Ехать можно, но нужна диагностика катализатора и лямбда-зондов."],
+    P0442: ["Небольшая утечка в системе улавливания паров", "info", "Часто просто неплотно закрыта крышка бака."],
+    P0455: ["Большая утечка в системе улавливания паров", "info", "Проверьте крышку бака и патрубки."],
+    P0500: ["Датчик скорости автомобиля", "warn", "Может влиять на коробку передач и спидометр."],
+    P0507: ["Повышенные обороты холостого хода", "info", "Грязный дроссель или подсос воздуха."],
+    P0101: ["Датчик расхода воздуха (MAF): сигнал вне диапазона", "warn", "Загрязнённый датчик или подсос воздуха после него."],
+    P0102: ["Датчик расхода воздуха (MAF): низкий сигнал", "warn", "Разъём датчика, проводка или сам датчик."],
+    P0137: ["Кислородный датчик после катализатора: низкое напряжение", "warn", "Датчик, его разъём или подсос воздуха в выпуске."],
+    P0138: ["Кислородный датчик после катализатора: высокое напряжение", "warn", "Датчик или проводка."],
+    P0141: ["Подогрев кислородного датчика после катализатора", "warn", "Неисправен нагреватель датчика или его цепь."],
+    P0327: ["Датчик детонации: низкий сигнал", "warn", "Разъём или проводка датчика."],
+    P0328: ["Датчик детонации: высокий сигнал", "warn", "Обычно проводка или разъём датчика. Мотор может терять мощность."],
+    P0550: ["Датчик давления гидроусилителя руля", "info", "Влияет на холостой ход при повороте руля. Проверьте разъём на трубке ГУР."],
+    P0725: ["Коробка не получает сигнал оборотов двигателя", "warn", "Чаще всего следствие P0335: сначала проверьте датчик коленвала."],
+    P0744: ["Блокировка гидротрансформатора не срабатывает", "warn", "Может быть следствием P0725. Затем масло вариатора и разъём коробки."],
+    P0740: ["Клапан блокировки гидротрансформатора: цепь", "warn", "Разъём вариатора и проводка к нему."],
+    P1564: ["Кнопки круиз-контроля на руле (Nissan)", "info", "Залипшая кнопка или шлейф руля. На езду не влияет, круиз может не работать."],
+    P1574: ["Датчик скорости для круиз-контроля (Nissan)", "info", "Блок не получает верную скорость. Проверьте также ошибки ABS и коробки."]
+  };
+  function sevLabel(s) { return s === "crit" ? "срочно" : s === "warn" ? "внимание" : "инфо"; }
+  function dtcRow(c) {
+    var d = DTC[c] || ["Описание этого кода пока не добавлено в базу", "info", "Найдите код в справочнике по Nissan."];
+    var where = CODE_LOC[c] ? '<button class="where" data-code="' + c + '">Где искать</button>' : "";
+    return '<li class="dtc-row"><div class="h"><span class="code">' + c + '</span><span class="sev ' + d[1] + '">' + sevLabel(d[1]) + '</span>' + where + '</div><div>' + d[0] + '</div><div class="t">' + d[2] + '</div></li>';
+  }
+  function renderDtcGroups(groups, demo) {
+    var el = $("#dtcList"), total = 0;
+    groups.forEach(function (g) { total += g.codes.length; });
+    if (!total) { el.innerHTML = '<li class="empty" style="background:none;padding:0">Ошибок нет.</li>'; return; }
+    el.innerHTML = groups.filter(function (g) { return g.codes.length; }).map(function (g) {
+      return '<li class="dtc-group">' + g.name + '</li>' + g.codes.map(dtcRow).join("");
+    }).join("") + (demo ? '<li class="empty" style="background:none;padding:0">Демо: это коды, которые Car Scanner прочитал с вашей Altima 19 ноября.</li>' : "");
+  }
+  function renderDtc(codes, demo) { renderDtcGroups([{ name: "Все блоки (OBD-II)", codes: codes }], demo); }
+  function decodeDtc(b1, b2) {
+    var L = "PCBU"[b1 >> 6], n = (b1 >> 4) & 3;
+    return L + n + ((b1 & 15).toString(16) + ("0" + b2.toString(16)).slice(-2)).toUpperCase();
+  }
+
+  /* ---------- Demo ---------- */
+  var demo = null;
+  var SCRIPT = [[6, 0, 3, 6], [10, 45, 3, 6], [14, 62, 3, 6], [8, 30, 3, 6], [10, 70, 3, 6], [5, 0, 3, 17], [4, 0, 3, 6], [10, 40, 3, 6], [8, 0, 3, 8]];
+  function startDemo() {
+    stopAll();
+    demo = { i: 0, left: SCRIPT[0][0], speed: 0, coolant: 46, phase: 0, tick: 0 };
+    setStatus("demo", "Демо-режим"); $("#btnStop").disabled = false; $("#btnDtc").disabled = false;
+    showNotice(null); $("#pidBox").hidden = true;
+    demo.timer = setInterval(demoTick, 1000); demoTick();
+    $("#btnDtc").click();
+  }
+  function demoTick() {
+    var d = demo; if (!d) return;
+    var ph = SCRIPT[d.i], target = ph[1], up = ph[2], down = ph[3];
+    var prevSpeed = d.speed;
+    if (d.speed < target) d.speed = Math.min(target, d.speed + up + Math.random()); else d.speed = Math.max(target, d.speed - down);
+    var acc = d.speed - prevSpeed;
+    d.left--; if (d.left <= 0) { d.i = (d.i + 1) % SCRIPT.length; d.left = SCRIPT[d.i][0]; }
+    d.tick++; d.coolant = Math.min(91, d.coolant + 0.45 * (91 - d.coolant) / 45 + 0.2);
+    var rpm = 760 + d.speed * 21 + Math.max(0, acc) * 90 + (Math.random() - .5) * 40;
+    var load = 15 + d.speed * 0.18 + Math.max(0, acc) * 3.5 + Math.random() * 1.5;
+    var s = {
+      speed: d.speed, rpm: rpm, coolant: d.coolant, iat: 29 + Math.min(8, d.tick / 30),
+      load: Math.min(100, load), throttle: 11 + load * 0.45, volt: 14.15 + (Math.random() - .5) * 0.16,
+      maf: 2.5 * (rpm / 120) * 1.2 * (load / 100), stft: Math.sin(d.tick / 3) * 3.2, ltft: 2.3, fuel: 62,
+      cvt: Math.min(82, 38 + d.tick * 0.25)
+    };
+    onSample(s);
+  }
+
+  /* ---------- Real adapter (ELM327 over BLE) ---------- */
+  var PIDS = {
+    "0C": { k: "rpm", f: function (a, b) { return (a * 256 + b) / 4; } },
+    "0D": { k: "speed", f: function (a) { return a; } },
+    "05": { k: "coolant", f: function (a) { return a - 40; } },
+    "0F": { k: "iat", f: function (a) { return a - 40; } },
+    "04": { k: "load", f: function (a) { return a * 100 / 255; } },
+    "11": { k: "throttle", f: function (a) { return a * 100 / 255; } },
+    "10": { k: "maf", f: function (a, b) { return (a * 256 + b) / 100; } },
+    "42": { k: "volt", f: function (a, b) { return (a * 256 + b) / 1000; } },
+    "06": { k: "stft", f: function (a) { return (a - 128) * 100 / 128; } },
+    "07": { k: "ltft", f: function (a) { return (a - 128) * 100 / 128; } },
+    "2F": { k: "fuel", f: function (a) { return a * 100 / 255; } }
+  };
+  var FAST = ["0C", "0D"], SLOW = ["05", "0F", "04", "11", "10", "42", "06", "07", "2F"];
+  var link = null, session = 0;
+  var SERVICES = ["e7810a71-73ae-499d-8c15-faa9aef0c3f2", 0xfff0, 0x18f0, 0xffe0, 0xffb0];
+
+  function Link() { this.buf = ""; this.wait = null; this.rx = null; this.tx = null; this.dev = null; this.protocol = ""; }
+  Link.prototype.open = async function (dev) {
+    var self = this; self.dev = dev;
+    var server = await dev.gatt.connect();
+    var svcs = [], rx = null, tx = null;
+    for (var q = 0; q < SERVICES.length; q++) { try { svcs.push(await server.getPrimaryService(SERVICES[q])); } catch (e) {} }
+    if (!svcs.length) svcs = await server.getPrimaryServices();
+    for (var i = 0; i < svcs.length && !(rx && tx); i++) {
+      var chars = await svcs[i].getCharacteristics(), r = null, t = null;
+      chars.forEach(function (c) {
+        if (!r && (c.properties.notify || c.properties.indicate)) r = c;
+        if (!t && (c.properties.write || c.properties.writeWithoutResponse)) t = c;
+      });
+      if (r && t) { rx = r; tx = t; }
+    }
+    if (!rx || !tx) throw new Error("Адаптер найден, но не нашёл канал обмена данными. Сообщите модель адаптера.");
+    self.rx = rx; self.tx = tx;
+    rx.addEventListener("characteristicvaluechanged", function (e) {
+      var txt = new TextDecoder().decode(e.target.value);
+      if (self.tap) { self.tap(txt); return; }
+      self.buf += txt;
+      var k = self.buf.indexOf(">");
+      if (k >= 0 && self.wait) { var out = self.buf.slice(0, k); self.buf = self.buf.slice(k + 1); var w = self.wait; self.wait = null; w(out); }
+    });
+    await rx.startNotifications();
+  };
+  Link.prototype.send = function (cmd, timeout) {
+    var self = this;
+    return new Promise(async function (res, rej) {
+      var to = setTimeout(function () { self.wait = null; rej(new Error("Адаптер не отвечает на " + cmd)); }, timeout || 4000);
+      self.buf = ""; self.wait = function (t) { clearTimeout(to); res(t); };
+      try {
+        var data = new TextEncoder().encode(cmd + "\r");
+        if (self.tx.properties.writeWithoutResponse) await self.tx.writeValueWithoutResponse(data); else await self.tx.writeValue(data);
+      } catch (e) { clearTimeout(to); self.wait = null; rej(e); }
+    });
+  };
+  function clean(t) { return t.replace(/SEARCHING\.\.\./g, "").replace(/\s+/g, "").toUpperCase(); }
+  async function queryPid(L, pid) {
+    var r = clean(await L.send("01" + pid)), k = r.indexOf("41" + pid);
+    if (k < 0) return null;
+    var h = r.slice(k + 4), bytes = [];
+    for (var i = 0; i + 1 < h.length; i += 2) bytes.push(parseInt(h.substr(i, 2), 16));
+    return bytes;
+  }
+  async function readSupported(L) {
+    var sup = {};
+    for (var base = 0; base < 0x80; base += 0x20) {
+      var b = await queryPid(L, ("0" + base.toString(16)).slice(-2).toUpperCase());
+      if (!b || b.length < 4) break;
+      var mask = ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+      for (var off = 1; off <= 32; off++) if ((mask >>> (32 - off)) & 1) sup[base + off] = 1;
+      if (!(mask & 1)) break;
+    }
+    return sup;
+  }
+  async function realLoop(L, my) {
+    var sup = {}, n = 0, fails = 0;
+    sup = await readSupported(L);
+    var list = Object.keys(sup).map(function (x) { return ("0" + (+x).toString(16)).slice(-2).toUpperCase(); });
+    $("#pids").textContent = list.join(" ") || "ничего не получено";
+    $("#pidBox").hidden = false;
+    var useFast = FAST.filter(function (p) { return list.indexOf(p) >= 0; });
+    var useSlow = SLOW.filter(function (p) { return list.indexOf(p) >= 0; });
+    if (!useFast.length && !useSlow.length) throw new Error("машина не ответила на запрос датчиков (зажигание выключено?)");
+    var isCan = /^A?[6-9]$/.test(String(L.protocol || "").trim());
+    var has42 = list.indexOf("42") >= 0, hasRpm = list.indexOf("0C") >= 0;
+    var s = {};
+    await afterConnect(L);
+    while (my === session) {
+      while (research.busy && my === session) await new Promise(function (r) { setTimeout(r, 300); });
+      if (hasRpm && !(s.rpm > 300)) {
+        car.engOn = false;
+        var v = await readAtrv(L); if (v != null) { batTrack(v); if (!has42) s.volt = v; }
+        try { var b0 = await queryPid(L, "0C"); s.rpm = b0 && b0.length ? PIDS["0C"].f(b0[0], b0[1] || 0) : 0; } catch (e) { if (++fails > 5) throw e; }
+        if (s.rpm > 300) { batStarted(); engineStarted(); delete s.volt; }
+        if (n++ % 10 === 0) for (var j = 0; j < useSlow.length && my === session; j++) {
+          try { var bs = await queryPid(L, useSlow[j]); if (bs && bs.length) { var ps = PIDS[useSlow[j]]; s[ps.k] = ps.f(bs[0], bs[1] || 0); } } catch (e) {}
+        }
+        s.speed = 0;
+        if (my === session) onSample(Object.assign({}, s));
+        continue;
+      }
+      var batch = useFast.slice(); if (n % 4 === 0) batch = batch.concat(useSlow); n++;
+      for (var i = 0; i < batch.length && my === session; i++) {
+        try {
+          var bb = await queryPid(L, batch[i]);
+          if (bb && bb.length) { var p = PIDS[batch[i]]; s[p.k] = p.f(bb[0], bb[1] || 0); }
+        } catch (e) { if (++fails > 5) throw e; }
+      }
+      if (!has42 && n % 4 === 1) { var av = await readAtrv(L); if (av != null) s.volt = av; }
+      if (isCan && car.cvt !== "no" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ct = await readCvt(L); if (ct != null) s.cvt = ct; }
+      if (Date.now() - car.lastMil > 60000) { car.lastMil = Date.now(); try { await checkNewDtc(L); } catch (e) {} }
+      if (my !== session) break;
+      if (s.speed != null || s.rpm != null) { if (s.speed == null) s.speed = 0; if (s.rpm == null) s.rpm = 0; onSample(Object.assign({}, s)); }
+    }
+  }
+
+  /* ---------- Extra car data: VIN, CVT (Nissan), battery, freeze frame, new codes ---------- */
+  var car = { cvt: "?", cvtFail: 0, lastCvt: 0, lastMil: 0, milCount: null, known: null, volts: [], rest: null, engOn: false };
+  function resetCar() { car.cvt = "?"; car.cvtFail = 0; car.lastCvt = 0; car.lastMil = 0; car.milCount = null; car.known = null; car.volts = []; car.rest = null; car.engOn = false; }
+  function isoBytes(raw, prefix) {
+    var h = String(raw || "").split(/[\r\n]+/).map(function (l) { return l.replace(/\s+/g, "").toUpperCase(); })
+      .filter(function (l) { return l && !/SEARCHING|NODATA|^OK$|ERROR|STOPPED|\?/.test(l) && !/^[0-9A-F]{3}$/.test(l); })
+      .map(function (l) { return l.replace(/^[0-9A-F]:/, ""); }).join("");
+    var k = h.indexOf(prefix); if (k < 0) return null;
+    h = h.slice(k + prefix.length); var b = [];
+    for (var i = 0; i + 1 < h.length; i += 2) b.push(parseInt(h.substr(i, 2), 16));
+    return b;
+  }
+  async function readAtrv(L) { try { var m = String(await L.send("ATRV", 2000)).match(/(\d{1,2}\.\d)\s*V/i); return m ? parseFloat(m[1]) : null; } catch (e) { return null; } }
+  function cvtTemp(x) { return 0.000000002344 * Math.pow(x, 5) - 0.000001387 * Math.pow(x, 4) + 0.0003193 * Math.pow(x, 3) - 0.03501 * x * x + 2.302 * x - 36.6; }
+  async function readCvt(L) {
+    var raw = "";
+    try { await L.send("ATSH7E1", 2000); raw = await L.send("2101", 3000); } catch (e) {}
+    try { await L.send("ATSH7DF", 2000); } catch (e) {}
+    var d = isoBytes(raw, "6101"), t = null;
+    if (d && d.length > 29) { var x = cvtTemp(d[29]); if (x > -40 && x < 160) t = x; }
+    if (t != null) { car.cvt = "ok"; car.cvtFail = 0; }
+    else if (car.cvt !== "ok" && ++car.cvtFail >= 3) car.cvt = "no";
+    $("#cvtDiag").textContent = "Вариатор (7E1 2101): " + (t != null ? Math.round(t) + " °C" : car.cvt === "no" ? "блок не отдаёт температуру" : "жду ответ") + " · ответ " + (clean(raw).slice(0, 120) || "пусто");
+    return t;
+  }
+  async function readVin(L) {
+    try {
+      var b = isoBytes(await L.send("0902", 5000), "4902");
+      if (!b) return null;
+      var txt = b.map(function (x) { return x >= 48 && x <= 90 ? String.fromCharCode(x) : ""; }).join("").replace(/[^A-HJ-NPR-Z0-9]/g, "");
+      return txt.length >= 17 ? txt.slice(-17) : null;
+    } catch (e) { return null; }
+  }
+  async function readCodes(L) { return parseDtcResponse(await L.send("03", 8000), L.protocol); }
+  function logCodes(codes) { var log = lsGet("obdDtcLog", []); log.unshift({ t: Date.now(), codes: codes }); lsSet("obdDtcLog", log.slice(0, 30)); renderHistory(); }
+  async function afterConnect(L) {
+    var vin = await readVin(L); if (vin) { lsSet("obdVin", vin); renderCar(); }
+    try {
+      var codes = await readCodes(L); car.known = codes; renderDtc(codes, false); logCodes(codes);
+      $("#btnClearDtc").disabled = !codes.length;
+      if (codes.length) await readFreezeShow(L); else renderFreeze(null);
+    } catch (e) {}
+    try { var b = await queryPid(L, "01"); if (b && b.length) car.milCount = b[0] & 0x7f; } catch (e) {}
+    car.lastMil = Date.now();
+    checkSvcDue();
+  }
+  async function checkNewDtc(L) {
+    var b = await queryPid(L, "01"); if (!b || !b.length) return;
+    var cnt = b[0] & 0x7f;
+    if (car.milCount != null && cnt > car.milCount) {
+      var codes = await readCodes(L), fresh = codes.filter(function (c) { return (car.known || []).indexOf(c) < 0; });
+      car.known = codes; renderDtc(codes, false); logCodes(codes); $("#btnClearDtc").disabled = !codes.length;
+      fresh.forEach(function (c) {
+        var d = DTC[c];
+        raise("dtc" + c, d && d[1] === "crit" ? "crit" : "warn", "Новая ошибка " + c + (d ? ": " + d[0] : "") + ".", "Новая ошибка. " + (d ? d[0] : "Код " + c.split("").join(" ")) + ".");
+        tgSend("dtc" + c, "Новая ошибка " + c + (d ? ": " + d[0] : "") + ".");
+      });
+      if (fresh.length) await readFreezeShow(L);
+    }
+    car.milCount = cnt;
+  }
+  var FF_PIDS = ["0D", "0C", "05", "04", "11", "06", "07", "0F", "42"];
+  async function readFreeze(L) {
+    var r = clean(await L.send("020200", 3000)), k = r.indexOf("420200");
+    if (k < 0 || r.length < k + 10) return null;
+    var b1 = parseInt(r.substr(k + 6, 2), 16), b2 = parseInt(r.substr(k + 8, 2), 16);
+    if (!b1 && !b2) return null;
+    var ff = { code: decodeDtc(b1, b2) };
+    for (var i = 0; i < FF_PIDS.length; i++) {
+      var pid = FF_PIDS[i];
+      try {
+        var x = clean(await L.send("02" + pid + "00", 2000)), j = x.indexOf("42" + pid + "00");
+        if (j >= 0) { var a = parseInt(x.substr(j + 6, 2), 16), c2 = parseInt(x.substr(j + 8, 2), 16) || 0; if (!isNaN(a)) ff[PIDS[pid].k] = PIDS[pid].f(a, c2); }
+      } catch (e) {}
+    }
+    return ff;
+  }
+  function renderFreeze(ff) {
+    var el = $("#ffBox"); if (!ff) { el.innerHTML = ""; return; }
+    var items = [["speed", "скорость", "км/ч", 0], ["rpm", "обороты", "об/мин", 0], ["coolant", "ОЖ", "°C", 0], ["load", "нагрузка", "%", 0], ["throttle", "дроссель", "%", 0], ["stft", "коррекция кратк.", "%", 1], ["ltft", "коррекция долг.", "%", 1], ["iat", "воздух на впуске", "°C", 0], ["volt", "напряжение", "В", 1]]
+      .filter(function (p) { return ff[p[0]] != null; }).map(function (p) { return p[1] + " " + ff[p[0]].toFixed(p[3]) + " " + p[2]; });
+    el.innerHTML = '<div class="ff"><b>Стоп-кадр ошибки ' + ff.code + '</b><div class="sub">Состояние машины в момент, когда блок двигателя записал ошибку.</div>' + (items.join(" · ") || "Блок не отдал параметры.") + "</div>";
+  }
+  async function readFreezeShow(L) { try { renderFreeze(await readFreeze(L)); } catch (e) {} }
+
+  function batTrack(v) {
+    var now = Date.now(); car.volts.push({ t: now, v: v });
+    car.volts = car.volts.filter(function (x) { return now - x.t < 10000; });
+  }
+  function batStarted() {
+    var arr = car.volts.slice(0, -1).map(function (x) { return x.v; }); car.volts = [];
+    if (arr.length < 3) return;
+    var rest = Math.max.apply(null, arr), crank = Math.min.apply(null, arr);
+    if (rest - crank < 0.3) return;
+    var res = { t: Date.now(), rest: +rest.toFixed(2), crank: +crank.toFixed(2) };
+    lsSet("obdBattery", res); renderBattery();
+    var vd = batVerdict(res);
+    if (vd[0] === "crit") { raise("bat", "crit", "Аккумулятор " + vd[1] + " В покое " + res.rest.toFixed(2) + " В, при пуске " + res.crank.toFixed(1) + " В.", "Аккумулятор слабый. Проверьте его."); }
+    else if (vd[0] === "warn") raise("bat", "warn", "Аккумулятор: " + vd[1] + " В покое " + res.rest.toFixed(2) + " В, при пуске " + res.crank.toFixed(1) + " В.");
+  }
+  function batVerdict(r) {
+    if (r.rest < 12.2 || r.crank < 9.6) return ["crit", "слабый: зарядите его и проверьте в сервисе."];
+    if (r.rest < 12.4 || r.crank < 10.2) return ["warn", "заряжен не полностью, следите за ним."];
+    return ["ok", "в норме."];
+  }
+  function renderBattery() {
+    var r = lsGet("obdBattery", null), el = $("#batBox");
+    var how = '<div class="sub">Проверка идёт сама: включите зажигание, дождитесь подключения адаптера и только потом заводите мотор. Приложение запишет напряжение в покое и провал при пуске.</div>';
+    if (!r) { el.innerHTML = how; return; }
+    var vd = batVerdict(r);
+    el.innerHTML = '<div class="bat-v"><div class="stat"><div class="l">В покое</div><div class="v">' + r.rest.toFixed(2) + ' В</div></div><div class="stat"><div class="l">При пуске</div><div class="v">' + r.crank.toFixed(1) + ' В</div></div></div>' +
+      '<div><span class="sev ' + (vd[0] === "ok" ? "info" : vd[0]) + '">' + (vd[0] === "ok" ? "норма" : sevLabel(vd[0])) + "</span> Аккумулятор " + vd[1] + " Проверка " + fmtDate(r.t) + ".</div>" +
+      '<div class="sub" style="margin-top:8px">Норма: в покое 12,4–12,8 В, при пуске не ниже 10 В.</div>' + how;
+  }
+  function engineStarted() {
+    if (car.engOn) return; car.engOn = true; car.startT = Date.now();
+    var o = curOdo(); tgSend("start", "Двигатель запущен" + (o != null ? ", пробег " + fmtKm(o) : "") + ".");
+  }
+
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  var NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+  var Serial = NATIVE && Capacitor.registerPlugin ? Capacitor.registerPlugin("ObdSerial") : null;
+  function SerialLink(p) { this.p = p; this.buf = ""; this.wait = null; this.protocol = ""; this.native = true; this.onclose = null; }
+  SerialLink.prototype.open = async function (address) {
+    var self = this;
+    this.h1 = await this.p.addListener("data", function (ev) {
+      if (self.tap) { self.tap(ev.data); return; }
+      self.buf += ev.data;
+      var k = self.buf.indexOf(">");
+      if (k >= 0 && self.wait) { var out = self.buf.slice(0, k); self.buf = self.buf.slice(k + 1); var w = self.wait; self.wait = null; w(out); }
+    });
+    this.h2 = await this.p.addListener("disconnected", function () { if (self.onclose) self.onclose(); });
+    await this.p.connect({ address: address });
+  };
+  SerialLink.prototype.send = function (cmd, timeout) {
+    var self = this;
+    return new Promise(function (res, rej) {
+      var to = setTimeout(function () { self.wait = null; rej(new Error("Адаптер не отвечает на " + cmd)); }, timeout || 4000);
+      self.buf = ""; self.wait = function (t) { clearTimeout(to); res(t); };
+      self.p.write({ data: cmd + "\r" }).catch(function (e) { clearTimeout(to); self.wait = null; rej(e); });
+    });
+  };
+  SerialLink.prototype.close = function () {
+    try { if (this.h1) this.h1.remove(); if (this.h2) this.h2.remove(); } catch (e) {}
+    this.p.disconnect().catch(function () {});
+  };
+  function queueLink(L) {
+    if (L.sendRaw) return;
+    L.sendRaw = L.send; L._q = Promise.resolve();
+    L.send = function (cmd, t) { var self = this, p = self._q.then(function () { return self.sendRaw(cmd, t); }); self._q = p.catch(function () {}); return p; };
+    L.writeRaw = function (txt) {
+      if (this.p) return this.p.write({ data: txt });
+      if (this.tx && this.tx.writeValue) { var d = new TextEncoder().encode(txt); return this.tx.properties.writeWithoutResponse ? this.tx.writeValueWithoutResponse(d) : this.tx.writeValue(d); }
+      var B = BLEX.BleClient, bytes = new TextEncoder().encode(txt), dv = new DataView(bytes.buffer);
+      return this.wnr ? B.writeWithoutResponse(this.id, this.svc, this.tx, dv) : B.write(this.id, this.svc, this.tx, dv);
+    };
+    L.monitor = function (ms, onText) {
+      var self = this, p = self._q.then(function () {
+        return new Promise(function (res) {
+          var acc = "", done = false;
+          self.buf = ""; self.wait = null;
+          self.tap = function (t) { acc += t; if (onText) onText(acc); if (acc.length > 400000) stop(); };
+          function stop() {
+            if (done) return; done = true;
+            self.tap = null; self.buf = "";
+            self.wait = function () { res(acc); };
+            self.writeRaw("\r").catch(function () {});
+            setTimeout(function () { if (self.wait) { self.wait = null; res(acc); } }, 1500);
+          }
+          self.stopMonitor = stop;
+          self.writeRaw("ATMA\r").catch(function () { stop(); });
+          setTimeout(stop, ms);
+        });
+      });
+      self._q = p.catch(function () {}); return p;
+    };
+  }
+  async function runSession(L, my, name) {
+    queueLink(L); resetCar();
+    if (!NATIVE && navigator.wakeLock) { try { navigator.wakeLock.request("screen").catch(function () {}); } catch (e) {} }
+    showNotice(null); setStatus("", "Подключаюсь…");
+    var steps = ["ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0"];
+    for (var i = 0; i < steps.length; i++) await L.send(steps[i], steps[i] === "ATZ" ? 5000 : 3000);
+    await L.send("0100", 12000);
+    try { L.protocol = clean(await L.send("ATDPN")); } catch (e) {}
+    setStatus("live", "Подключено: " + (name || "адаптер")); $("#btnStop").disabled = false; $("#btnDtc").disabled = false;
+    await realLoop(L, my);
+  }
+  /* ---------- Native: BLE, background, auto-reconnect ---------- */
+  var BLEX = window.capacitorCommunityBluetoothLe || null;
+  var KA = window.capacitorKeepAwake ? capacitorKeepAwake.KeepAwake : null;
+  var FGS = window.capacitorForegroundService ? capacitorForegroundService.ForegroundService : null;
+  var bleReady = null;
+  function bleInit() {
+    if (!bleReady) bleReady = BLEX.BleClient.initialize({ androidNeverForLocation: false }).catch(function (e) { bleReady = null; throw e; });
+    return bleReady;
+  }
+  var BLE_PREF = ["fff0", "ffe0", "18f0", "ffb0", "e7810a71"];
+  function BleLink() { this.buf = ""; this.wait = null; this.protocol = ""; this.native = true; this.onclose = null; }
+  BleLink.prototype.open = async function (id) {
+    var B = BLEX.BleClient, self = this; this.id = id;
+    await bleInit();
+    await B.connect(id, function () { if (self.onclose) self.onclose(); }, { timeout: 15000 });
+    var svcs = await B.getServices(id), best = null;
+    svcs.forEach(function (sv) {
+      var rx = null, tx = null;
+      sv.characteristics.forEach(function (c) {
+        if (!rx && (c.properties.notify || c.properties.indicate)) rx = c;
+        if (!tx && (c.properties.write || c.properties.writeWithoutResponse)) tx = c;
+      });
+      if (rx && tx) {
+        var score = BLE_PREF.some(function (p) { return sv.uuid.toLowerCase().indexOf(p) >= 0; }) ? 0 : 1;
+        if (!best || score < best.score) best = { score: score, s: sv.uuid, rx: rx, tx: tx };
+      }
+    });
+    if (!best) throw new Error("адаптер подключился, но канал данных не найден");
+    this.svc = best.s; this.rx = best.rx.uuid; this.tx = best.tx.uuid; this.wnr = !!best.tx.properties.writeWithoutResponse;
+    var dec = new TextDecoder();
+    await B.startNotifications(id, this.svc, this.rx, function (dv) {
+      var txt = dec.decode(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+      if (self.tap) { self.tap(txt); return; }
+      self.buf += txt;
+      var k = self.buf.indexOf(">");
+      if (k >= 0 && self.wait) { var out = self.buf.slice(0, k); self.buf = self.buf.slice(k + 1); var w = self.wait; self.wait = null; w(out); }
+    });
+  };
+  BleLink.prototype.send = function (cmd, timeout) {
+    var self = this, B = BLEX.BleClient;
+    return new Promise(function (res, rej) {
+      var to = setTimeout(function () { self.wait = null; rej(new Error("Адаптер не отвечает на " + cmd)); }, timeout || 4000);
+      self.buf = ""; self.wait = function (t) { clearTimeout(to); res(t); };
+      var bytes = new TextEncoder().encode(cmd + "\r"), dv = new DataView(bytes.buffer);
+      (self.wnr ? B.writeWithoutResponse(self.id, self.svc, self.tx, dv) : B.write(self.id, self.svc, self.tx, dv)).catch(function (e) { clearTimeout(to); self.wait = null; rej(e); });
+    });
+  };
+  BleLink.prototype.close = function () {
+    var B = BLEX.BleClient, id = this.id, svc = this.svc, rx = this.rx; this.onclose = null;
+    (svc ? B.stopNotifications(id, svc, rx) : Promise.resolve()).catch(function () {}).then(function () { return B.disconnect(id); }).catch(function () {});
+  };
+
+  var opts = { auto: lsGet("obdAuto", true), awake: lsGet("obdAwake", true), bg: lsGet("obdBg", true), voice: lsGet("obdVoice", true) };
+  var bgOn = false, lastBg = 0, want = null, reconnTimer = null, lostFor = -1;
+  async function bgStart(text) {
+    if (KA && opts.awake) KA.keepAwake().catch(function () {});
+    if (!FGS || !opts.bg) return;
+    try {
+      if (!bgOn) {
+        try { await FGS.requestPermissions(); } catch (e) {}
+        try { await FGS.createNotificationChannel({ id: "obd", name: "Связь с машиной", description: "Бортовой монитор подключён к адаптеру", importance: 2 }); } catch (e) {}
+      }
+      var o = { id: 7, title: "Бортовой монитор", body: text, smallIcon: "ic_stat_obd", notificationChannelId: "obd", silent: true, serviceType: 16 };
+      if (bgOn) await FGS.updateForegroundService(o); else await FGS.startForegroundService(o);
+      bgOn = true;
+    } catch (e) { console.log("fgs: " + (e && e.message)); }
+  }
+  function bgUpdate(text) { if (bgOn) bgStart(text); }
+  function bgStop() {
+    if (KA) KA.allowSleep().catch(function () {});
+    if (FGS && bgOn) FGS.stopForegroundService().catch(function () {});
+    bgOn = false;
+  }
+  async function connectNativeTo(d, isRetry) {
+    clearTimeout(reconnTimer);
+    stopAll(); var my = ++session; want = d;
+    lsSet("obdAdapter", d);
+    setStatus("", (isRetry ? "Жду машину: " : "Подключаюсь к ") + d.name + "…");
+    if (!isRetry) showNotice("Подключаюсь к <b>" + esc(d.name) + "</b>. Зажигание должно быть включено.");
+    bgStart(isRetry ? "Жду машину: " + d.name : "Подключаюсь к " + d.name);
+    try {
+      var L = d.type === "ble" ? new BleLink() : new SerialLink(Serial); link = L;
+      L.onclose = function () { lost(d, my); };
+      await L.open(d.address);
+      bgStart("Подключено: " + d.name);
+      await runSession(L, my, d.name);
+    } catch (e) {
+      if (my !== session) return;
+      if (opts.auto) { lost(d, my, e); return; }
+      setStatus("err", "Ошибка связи");
+      showNotice(esc(e && e.message ? e.message : e) + "<br>Проверьте, что адаптер в разъёме, зажигание включено, а Car Scanner закрыт: адаптер держит только одно подключение.");
+      bgStop();
+    }
+  }
+  function lost(d, my, e) {
+    if (my !== session || want !== d || lostFor === my) return;
+    lostFor = my;
+    stopAll();
+    if (!opts.auto) { setStatus("err", "Связь потеряна"); showNotice("Адаптер отключился. Нажмите «Подключить адаптер» ещё раз."); bgStop(); return; }
+    setStatus("err", "Нет связи, повтор через 15 с");
+    showNotice("Нет связи с адаптером" + (e && e.message ? " (" + esc(e.message) + ")" : "") + ". Приложение подключится само, когда машина заведётся.<div class=\"pick\"><button id=\"stopRe\">Не переподключаться</button></div>");
+    $("#stopRe").onclick = userStop;
+    bgUpdate("Жду машину: " + d.name);
+    reconnTimer = setTimeout(function () { if (want === d) connectNativeTo(d, true); }, 15000);
+  }
+  function userStop() { want = null; clearTimeout(reconnTimer); stopAll(); bgStop(); showNotice(null); }
+  async function connectNative() {
+    userStop();
+    var found = [], seen = {}, scanning = true, bleErr = "", timer = null, hidden = {}, locOff = false, subs = [];
+    function stopScan() {
+      clearTimeout(timer);
+      if (BLEX) BLEX.BleClient.stopLEScan().catch(function () {});
+      if (Serial && Serial.stopDiscover) Serial.stopDiscover().catch(function () {});
+      subs.forEach(function (h) { try { h.remove(); } catch (e) {} }); subs = [];
+    }
+    function score(d) { return /vlink|obd|elm|vgate|veepeak|kingbolen|obdlink|konnwei|v-?link|ios-/i.test(d.name) ? 0 : 1; }
+    function draw() {
+      found.sort(function (a, b) { return score(a) - score(b); });
+      var nh = Object.keys(hidden).length;
+      var html = (scanning ? "Ищу адаптеры рядом…" : "Выберите адаптер:") +
+        (locOff ? '<div style="margin-top:8px;color:var(--warn,#f5a524)">На этом телефоне поиск Bluetooth работает только при включённой геолокации. Включите её в шторке и нажмите «Искать снова».</div><div class="pick"><button id="openLoc">Открыть настройки геолокации</button></div>' : "") +
+        (found.length ? '<div class="pick">' + found.map(function (d, i) { return '<button data-i="' + i + '">' + esc(d.name) + '<span>' + (d.type === "ble" ? "BLE" : (d.paired ? "Bluetooth" : "Bluetooth, новый")) + '</span></button>'; }).join("") + "</div>"
+          : (scanning ? "" : '<div style="margin-top:8px">Ничего не найдено. Адаптер должен быть в разъёме, зажигание включено.</div>')) +
+        (nh ? '<div style="margin-top:8px;color:var(--muted)">Ещё ' + nh + ' устр. без имени рядом скрыто: поиск работает.</div>' : "") +
+        (bleErr ? '<div style="margin-top:8px;color:var(--muted)">' + esc(bleErr) + '</div>' : "") +
+        (scanning ? "" : '<div class="pick"><button id="rescan">Искать снова</button></div>');
+      showNotice(html);
+      $("#notice").querySelectorAll("button[data-i]").forEach(function (b) { b.onclick = function () { stopScan(); connectNativeTo(found[+b.getAttribute("data-i")]); }; });
+      var rs = $("#rescan"); if (rs) rs.onclick = connectNative;
+      var ol = $("#openLoc"); if (ol) ol.onclick = function () { BLEX.BleClient.openLocationSettings().catch(function () {}); };
+    }
+    function add(d) {
+      if (!d.name) { hidden[d.address] = 1; if (!scanning) return; draw(); return; }
+      var k = d.address.toUpperCase();
+      if (seen[k]) { if (d.paired) seen[k].paired = true; return; }
+      seen[k] = d; delete hidden[d.address]; found.push(d); draw();
+    }
+    draw();
+    try { var res = await Serial.listPaired(); ((res && res.devices) || []).forEach(function (d) { add({ type: "classic", name: d.name, address: d.address, paired: true }); }); }
+    catch (e) { bleErr = e && e.message ? e.message : String(e); }
+    if (BLEX) {
+      try { await bleInit(); } catch (e) { bleErr = "Bluetooth: " + (e && e.message ? e.message : e) + ". Разрешите приложению доступ к местоположению."; }
+      try { var le = await BLEX.BleClient.isLocationEnabled(); locOff = le && le.value === false; } catch (e) {}
+    }
+    if (Serial && Serial.discover) {
+      try {
+        subs.push(await Serial.addListener("found", function (d) { add({ type: d.devType === 2 ? "ble" : "classic", name: d.name, address: d.address }); }));
+        await Serial.discover();
+      } catch (e) { if (!bleErr) bleErr = "Поиск Bluetooth: " + (e && e.message ? e.message : e); }
+    }
+    if (BLEX) {
+      try {
+        await BLEX.BleClient.requestLEScan({}, function (r) {
+          add({ type: "ble", name: r.localName || (r.device && r.device.name), address: r.device.deviceId });
+        });
+      } catch (e) { if (!bleErr) bleErr = "Поиск BLE: " + (e && e.message ? e.message : e); }
+    }
+    draw();
+    timer = setTimeout(function () { stopScan(); scanning = false; draw(); }, 12000);
+  }
+  async function connectBle() {
+    if (NATIVE) { connectNative(); return; }
+    if (!navigator.bluetooth) {
+      showNotice("В этом браузере нет Web Bluetooth. На iPhone откройте страницу в браузере <b>Bluefy</b>.");
+      return;
+    }
+    stopAll(); var my = ++session;
+    var dev;
+    try {
+      dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+    } catch (e) {
+      var blocked = e && (e.name === "SecurityError" || /permissions policy|not allowed/i.test(String(e.message)));
+      showNotice(blocked ? "Внутри окна Claude браузер блокирует Bluetooth. Для настоящей машины нужна отдельная версия страницы в браузере Bluefy. Пока смотрите демо-режим." : "Адаптер не выбран.");
+      setStatus("", "Не подключено"); return;
+    }
+    showNotice(null); setStatus("", "Подключаюсь…");
+    try {
+      var L = new Link(); link = L; await L.open(dev);
+      dev.addEventListener("gattserverdisconnected", function () { if (my === session) { setStatus("err", "Связь потеряна"); showNotice("Адаптер отключился. Нажмите «Подключить адаптер» ещё раз."); } });
+      await runSession(L, my, dev.name);
+    } catch (e) {
+      if (my === session) { setStatus("err", "Ошибка связи"); showNotice("Не удалось получить данные: " + (e && e.message ? e.message : e) + ". Проверьте, что зажигание включено."); }
+    }
+  }
+  function parseDtcResponse(raw, protocol) {
+    var isCan = /^[6-9A-C]/.test(String(protocol || "").replace(/^A(?=[0-9A-C])/, ""));
+    var lines = String(raw).split(/[\r\n]+/).map(function (l) { return l.replace(/\s+/g, "").toUpperCase(); })
+      .filter(function (l) { return l && !/SEARCHING|NODATA|^OK$|^03$/.test(l); });
+    var bufs = [], cur = null;
+    lines.forEach(function (l) {
+      if (/^[0-9A-F]{3}$/.test(l)) { cur = { s: "" }; bufs.push(cur); return; }
+      var m = l.match(/^([0-9A-F]):([0-9A-F]*)$/);
+      if (m) { if (!cur) { cur = { s: "" }; bufs.push(cur); } cur.s += m[2]; return; }
+      cur = null; bufs.push({ s: l });
+    });
+    var codes = [];
+    bufs.forEach(function (b) {
+      var h = b.s, k = h.indexOf("43"); if (k < 0) return; h = h.slice(k + 2);
+      var n = 99;
+      if (isCan && h.length >= 2) { n = parseInt(h.substr(0, 2), 16); h = h.slice(2); }
+      for (var i = 0; i + 3 < h.length && n > 0; i += 4, n--) {
+        var b1 = parseInt(h.substr(i, 2), 16), b2 = parseInt(h.substr(i + 2, 2), 16);
+        if (b1 === 0 && b2 === 0) continue;
+        var c = decodeDtc(b1, b2); if (codes.indexOf(c) < 0) codes.push(c);
+      }
+    });
+    return codes;
+  }
+  async function readDtcReal() {
+    if (!link) return;
+    try {
+      var codes = await readCodes(link);
+      car.known = codes; renderDtc(codes, false); logCodes(codes);
+      $("#btnClearDtc").disabled = !codes.length;
+      if (codes.length) await readFreezeShow(link); else renderFreeze(null);
+    } catch (e) { showNotice("Не удалось прочитать ошибки: " + esc(e.message || e)); }
+  }
+  async function clearCodes() {
+    if (demo) { renderDtc([], false); renderFreeze(null); $("#btnClearDtc").disabled = true; showNotice("Демо: ошибки сброшены. В настоящей машине код вернётся, если неисправность осталась."); return; }
+    if (!link) return;
+    showNotice("Сбрасываю ошибки…");
+    try {
+      var r = clean(await link.send("04", 8000));
+      if (r.indexOf("44") < 0) throw new Error(r || "нет ответа");
+      car.milCount = 0;
+      showNotice("Ошибки сброшены. Проверяю ещё раз…");
+      setTimeout(function () { readDtcReal().then(function () { showNotice("Ошибки сброшены. Если неисправность осталась, код вернётся через одну-две поездки."); }); }, 2500);
+    } catch (e) { showNotice("Не удалось сбросить ошибки: " + esc(e.message || e) + ". Попробуйте при включённом зажигании и заглушенном двигателе."); }
+  }
+
+  /* ---------- Where to look (3D, Altima 2.5 QR25DE) ---------- */
+  var LOC = {
+    crank: { n: "Датчик коленвала", xray: ["block"], w: "Задняя стенка двигателя (со стороны салона), у стыка с вариатором. Ориентир: стартер, толстый цилиндр с силовым проводом. Датчик ниже стартера, вкручен в блок и «смотрит» на зубья сигнального диска коленвала внутри. Держится на одном болте 10 мм, от разъёма провод уходит вверх к жгуту. Удобнее подойти снизу, с ямы.", c: "Разъём и защёлку, окисление и грязь, масло на датчике, перетёртые или оплавленные провода (рядом выхлоп), крепление болта. Это главный ваш код: от него зависят P0725 и, возможно, P0744. Если проводка целая, а код возвращается после очистки, датчик меняют; подбирайте его по VIN.", v: [-2.75, 0.05, 5.6] },
+    cam: { n: "Датчик распредвала", w: "Задняя сторона головки блока, ближе к вариатору. Виден сверху, если заглянуть за двигатель.", c: "Разъём, следы масла на датчике, проводку.", v: [-2.5, 0.75, 5.5] },
+    knock: { n: "Датчик детонации", xray: ["intake"], w: "Спереди двигателя, со стороны радиатора: на блоке цилиндров под впускным коллектором, примерно посередине. Сверху его не видно, коллектор закрывает полностью. Держится на одном болте, от него идёт короткий жгут с разъёмом.", c: "«Высокий сигнал» чаще всего даёт проводка: разъём и короткий жгут датчика. У вас вместе с ним стоят P0335 и другие ошибки цепей, поэтому сначала проверьте массы двигателя и общий жгут. Для доступа к датчику снимают впускной коллектор. Датчик меняют вместе с коротким жгутом, прокладки коллектора ставят новые.", v: [0.3, 0.12, 5.2] },
+    pspress: { n: "Датчик давления ГУР", w: "Правая (пассажирская) сторона мотора, спереди, у ремня. Найдите бачок ГУР с жёлтой крышкой, под ним насос со шкивом. От насоса вниз к рулевой рейке идёт толстая металлическая трубка, и датчик вкручен прямо в неё, рядом с насосом. К датчику подходит разъём с проводом.", c: "Разъём датчика (защёлка, окисление), провод (не перетёрся ли о ремень или трубку), подтёки жидкости вокруг датчика, уровень в бачке.", v: [1.15, 0.3, 6.2] },
+    coils: { n: "Катушки зажигания и свечи", w: "Сверху двигателя, в ряд из четырёх. Цилиндр 1 со стороны пассажира.", c: "Разъёмы катушек, трещины, масло в колодцах свечей, состояние свечей.", v: [0.3, 1.15, 6.5] },
+    af1: { n: "Датчик кислорода 1 (до катализатора)", w: "Задняя сторона мотора, на выпускном коллекторе, сверху между двигателем и щитом салона.", c: "Разъём, проводку у горячего коллектора.", v: [-2.9, 0.75, 5.5] },
+    o2r: { n: "Датчик кислорода 2 (после катализатора)", w: "Под машиной, на выхлопной трубе сразу за катализатором. Доступ только снизу.", c: "Разъём, провод (часто трётся о трубу), прогары выхлопа перед датчиком.", v: [-2.3, -0.4, 6.5] },
+    cat: { n: "Катализатор", w: "Под машиной, за двигателем, на приёмной трубе.", c: "Оба кислородных датчика, отсутствие пропусков зажигания, прогары.", v: [-2.4, -0.35, 6.5] },
+    maf: { n: "Датчик расхода воздуха (MAF)", w: "Слева спереди, на воздуховоде сразу после корпуса воздушного фильтра.", c: "Разъём, чистоту датчика, хомуты и трещины воздуховода после него.", v: [-0.5, 0.8, 5.5] },
+    throttle: { n: "Дроссельная заслонка", w: "Спереди двигателя, где воздуховод входит во впускной коллектор.", c: "Нагар на заслонке, разъём, подсос воздуха.", v: [0.0, 0.6, 5.5] },
+    cvtc: { n: "Клапан фаз (CVTC)", w: "Правая сторона головки блока, у цепи ГРМ, спереди сверху.", c: "Уровень и чистоту масла, разъём клапана.", v: [0.9, 0.75, 5.5] },
+    cvt: { n: "Вариатор", w: "Слева от двигателя (со стороны водителя). Разъёмы коробки находятся на её корпусе.", c: "Уровень и состояние масла вариатора, разъёмы, проводку.", v: [-0.8, 0.3, 7] },
+    steer: { n: "Кнопки круиза", xray: ["airbag"], w: "В салоне, на правой спице руля: блок из четырёх кнопок круиза (включение, RES/+, SET/–, CANCEL). Сигнал от них идёт в блок двигателя через шлейф руля (спиральный кабель) за подушкой безопасности.", c: "Нажмите каждую кнопку круиза несколько раз: не залипает ли. В Car Scanner (профиль Altima L32 2.5) следите за строками MAIN SW, SET SW, RESUME/ACC SW, CANCEL SW: при нажатии значение должно меняться с 0 на 1. Если сбоят ещё и гудок или кнопки магнитолы на руле, виноват шлейф. Шлейф и подушку снимают только в сервисе. Выключатель отмены круиза у педали тормоза к этому коду не относится.", v: [-2.95, 0.1, 2.1] },
+    tcc: { n: "Блокировка гидротрансформатора", multi: true, xray: ["cvt", "bell", "airbox"], w: "Внутри вариатора. Гидротрансформатор стоит между двигателем и коробкой, в колоколе. Клапан (соленоид) блокировки находится в гидроблоке внизу коробки, над поддоном, и снаружи его не видно. Снаружи доступен только разъём вариатора на корпусе коробки: через него сервис проверяет клапан.", c: "Сначала разберитесь с P0335 и P0725: без сигнала оборотов двигателя блок коробки может не подтвердить блокировку, и тогда P0744 вторичная. Затем проверьте уровень и состояние масла вариатора (для этой коробки Nissan NS-2) и разъём вариатора: защёлку, окисление. Если после этого остаётся только P0744, по мануалу Nissan меняют гидроблок. Это работа для сервиса.", v: [-1.15, 0.4, 6.8] },
+    vss: { n: "Датчики скорости", multi: true, w: "Отдельного датчика у круиза нет. Блок двигателя получает скорость двумя путями и сравнивает их. Сигнал 1 (голубая линия): датчики ABS на ступицах всех четырёх колёс, за тормозными дисками, затем блок ABS и приборная панель. Сигнал 2 (оранжевая линия): датчик скорости на корпусе вариатора, затем блок коробки. Линии показывают путь сигнала, а не реальные провода.", c: "Сначала прочитайте ошибки блока ABS и коробки: у вас уже был U0415 (неверные данные от ABS), и это указывает на сигнал 1. Затем осмотрите провода и разъёмы датчиков ABS в арках (часто рвутся и перетираются), проверьте, горит ли лампа ABS и правильно ли работает спидометр. Потом разъём датчика на вариаторе.", v: [-0.5, 0.75, 12] },
+    fuelcap: { n: "Крышка бензобака", w: "Сзади машины, лючок бензобака.", c: "Закрыта ли крышка до щелчка, цел ли уплотнитель. После этого ошибка может уйти сама через несколько поездок.", none: true }
+  };
+  var CODE_LOC = {
+    P0335: "crank", P0725: "crank", P0340: "cam", P0325: "knock", P0327: "knock", P0328: "knock", P0550: "pspress",
+    P0300: "coils", P0301: "coils", P0302: "coils", P0303: "coils", P0304: "coils",
+    P0133: "af1", P0135: "af1", P0137: "o2r", P0138: "o2r", P0141: "o2r", P0420: "cat",
+    P0101: "maf", P0102: "maf", P0113: "maf", P0171: "maf", P0172: "maf",
+    P0507: "throttle", P0011: "cvtc", P0500: "vss", P0744: "tcc", P0740: "tcc", P0743: "tcc", P1574: "vss", P1564: "steer",
+    P0442: "fuelcap", P0455: "fuelcap"
+  };
+  var L3 = null;
+  function initLoc() {
+    if (L3) return L3;
+    if (!window.THREE) return null;
+    var host = $("#locView"), W = host.clientWidth, H = host.clientHeight;
+    var r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.setSize(W, H); host.appendChild(r.domElement);
+    var sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, W / H, 0.1, 100);
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x334455, 0.85));
+    var dl = new THREE.DirectionalLight(0xffffff, 0.75); dl.position.set(4, 8, 6); sc.add(dl);
+    var parts = {}, root = new THREE.Group(); root.scale.x = -1; sc.add(root);
+    function mat(c, o) { var m = new THREE.MeshLambertMaterial({ color: c }); if (o) { m.transparent = true; m.opacity = o; } return m; }
+    function reg(k, m) { if (k) { m.userData.base = m.material.color.getHex(); (parts[k] = parts[k] || []).push(m); } root.add(m); return m; }
+    function box(k, w, h, d, c, x, y, z, o) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, o)); m.position.set(x, y, z); return reg(k, m); }
+    function cyl(k, rad, len, c, x, y, z, ax) { var m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 24), mat(c)); if (ax === "x") m.rotation.z = Math.PI / 2; if (ax === "z") m.rotation.x = Math.PI / 2; m.position.set(x, y, z); return reg(k, m); }
+    box(null, 9, 3.6, 0.12, 0x8a8a85, 0, 1.2, -2.3, 0.28);
+    box("block", 2.6, 1.9, 1.9, 0x3f8f78, 1.2, 0.95, 0);
+    box(null, 2.5, 0.7, 1.6, 0x5aa891, 1.2, 2.25, -0.05);
+    box(null, 2.4, 0.18, 1.4, 0x2d6b5a, 1.2, 2.68, -0.05);
+    box("block", 2.3, 0.32, 1.55, 0x2c5f50, 1.25, -0.16, 0.05);
+    box("block", 2.1, 0.06, 1.75, 0x2c5f50, 1.25, 0.02, 0.05);
+    [0.3, 0.85, 1.4, 1.95].forEach(function (x) { box("block", 0.08, 1.1, 0.06, 0x35806b, x, 0.6, 0.98); box("block", 0.08, 1.1, 0.06, 0x35806b, x, 0.6, -0.98); });
+    box("block", 0.14, 2.2, 1.75, 0x4f9e86, 2.56, 1.25, -0.05);
+    [-0.45, -0.05, 0.35].forEach(function (z) { box(null, 2.3, 0.05, 0.08, 0x245a4b, 1.2, 2.8, z); });
+    box(null, 0.42, 0.06, 0.5, 0xc9ccd1, 1.2, 2.81, -0.05);
+    cyl(null, 0.07, 0.12, 0xd9a32a, 2.2, 2.85, 0.75);
+    cyl(null, 0.12, 0.14, 0xd9a32a, 0.55, 2.86, 0.4);
+    box(null, 0.42, 0.32, 0.42, 0x1d2126, 2.75, 1.95, -0.55);
+    for (var i = 0; i < 4; i++) cyl("coils", 0.12, 0.25, 0x2a2f35, 2.0 - i * 0.53, 2.88, -0.05);
+    box("cvt", 1.9, 1.6, 1.7, 0x8f939a, -1.45, 0.85, 0.05);
+    cyl("bell", 0.85, 0.5, 0xaeb2b8, -0.25, 0.9, 0.02, "x");
+    cyl("cvt", 0.8, 0.18, 0x9a9ea5, -2.45, 0.9, 0.05, "x");
+    cyl("cvt", 0.45, 0.12, 0x868a91, -2.58, 0.9, 0.05, "x");
+    [-2.05, -1.55, -1.05].forEach(function (x) { box("cvt", 0.06, 1.35, 0.06, 0x9a9ea5, x, 0.85, 0.92); box("cvt", 0.06, 1.35, 0.06, 0x9a9ea5, x, 0.85, -0.82); });
+    box("cvt", 1.7, 0.08, 1.5, 0x6b7076, -1.45, 0.02, 0.05);
+    box(null, 0.36, 0.3, 0.36, 0x1d2126, -2.3, 1.82, -0.35);
+    tube([[-1.0, 1.2, 0.92], [-0.8, 1.5, 1.6], [-0.4, 1.6, 2.6]], 0.04, 0x2a2f35);
+    tube([[-1.2, 1.0, 0.92], [-0.95, 1.3, 1.65], [-0.55, 1.4, 2.6]], 0.04, 0x2a2f35);
+    tube([[-2.45, 0.3, 0.55], [-2.55, 0.3, 1.2], [-2.6, 0.3, 1.82]], 0.07, 0x5a5f66);
+    tube([[-0.7, 0.25, 0.6], [0.6, 0.15, 1.15], [2.0, 0.22, 1.6], [2.85, 0.3, 1.86]], 0.07, 0x5a5f66);
+    [[-2.5, 0.3, 0.75], [-2.6, 0.3, 1.65], [-0.5, 0.25, 0.7], [2.65, 0.29, 1.8]].forEach(function (q) { var b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), mat(0x1d2126)); b.position.set(q[0], q[1], q[2]); reg(null, b); });
+    var tc = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.2, 14, 40), mat(0xb08850)); tc.rotation.y = Math.PI / 2; tc.position.set(-0.25, 0.9, 0.02); reg(null, tc);
+    box(null, 1.5, 0.1, 1.35, 0x3a4048, -1.5, 0.0, 0.05);
+    box(null, 1.3, 0.28, 1.1, 0x7a8088, -1.5, 0.22, 0.05);
+    cyl("tcc", 0.07, 0.3, 0x6b7480, -1.15, 0.3, 0.55, "z");
+    box("tcc", 0.24, 0.13, 0.2, 0x1d2126, -1.0, 1.72, -0.3);
+    tube([[-1.0, 1.78, -0.3], [-0.85, 2.1, -0.6], [-0.6, 2.3, -1.0]], 0.025, 0x1d2126);
+    tube([[-1.0, 1.62, -0.3], [-1.05, 1.1, 0.1], [-1.15, 0.45, 0.4]], 0.018, 0x1d2126);
+    cyl(null, 0.26, 1.15, 0xc98a2a, -0.55, 1.15, -1.15, "x");
+    var sp = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 36), mat(0x9aa0a8)); sp.rotation.y = Math.PI / 2; sp.position.set(0.05, 0.55, -0.05); reg(null, sp);
+    for (var ti = 0; ti < 18; ti++) { var a = ti / 18 * Math.PI * 2; box(null, 0.06, 0.08, 0.08, 0x9aa0a8, 0.05, 0.55 + Math.sin(a) * 0.58, -0.05 + Math.cos(a) * 0.58); }
+    cyl(null, 0.12, 0.6, 0x5a5f66, 0.05, 0.55, -0.05, "x");
+    cyl("crank", 0.1, 0.5, 0x6b7480, 0.05, 0.42, -0.95, "z");
+    box(null, 0.34, 0.12, 0.05, 0x5a5f66, 0.05, 0.42, -1.2);
+    cyl(null, 0.04, 0.1, 0xc9ccd1, 0.17, 0.42, -1.25, "z");
+    box(null, 0.17, 0.15, 0.13, 0x1d2126, 0.05, 0.42, -1.3);
+    tube([[0.05, 0.5, -1.36], [0.0, 0.8, -1.5], [-0.25, 1.0, -1.6], [-0.7, 1.55, -1.75], [-1.2, 1.9, -1.8]], 0.028, 0x1d2126);
+    box("intake", 2.3, 0.42, 0.42, 0x6b7480, 1.2, 1.98, 1.62);
+    for (var ri = 0; ri < 4; ri++) { box("intake", 0.3, 0.24, 0.62, 0x7a8088, 2.0 - ri * 0.53, 2.0, 1.2); box("intake", 0.3, 0.5, 0.18, 0x7a8088, 2.0 - ri * 0.53, 1.78, 0.98); }
+    cyl("knock", 0.14, 0.12, 0x6b7480, 1.35, 1.0, 1.0, "z");
+    cyl(null, 0.05, 0.08, 0xc9ccd1, 1.35, 1.0, 1.08, "z");
+    tube([[1.49, 1.0, 1.02], [1.7, 1.1, 1.1], [1.9, 1.3, 1.12]], 0.025, 0x1d2126);
+    box(null, 0.2, 0.13, 0.1, 0x1d2126, 1.95, 1.33, 1.12);
+    tube([[2.05, 1.35, 1.14], [2.3, 1.55, 1.2], [2.5, 1.9, 1.0]], 0.03, 0x1d2126);
+    cyl("throttle", 0.28, 0.35, 0x9aa0a8, 0.0, 1.9, 1.3, "x");
+    box("airbox", 1.2, 0.55, 0.85, 0x2a2f35, -1.6, 2.05, 1.15);
+    cyl("maf", 0.2, 0.55, 0x6b7480, -0.7, 1.95, 1.3, "x");
+    box(null, 2.0, 0.35, 0.3, 0x7a5a48, 1.2, 1.95, -1.05);
+    cyl("af1", 0.08, 0.35, 0x6b7480, 1.2, 1.75, -1.3, "z");
+    cyl("cam", 0.1, 0.3, 0x6b7480, 0.0, 2.25, -0.95, "z");
+    cyl("cvtc", 0.12, 0.3, 0x6b7480, 2.35, 2.35, 0.55, "x");
+    function tube(pts, r, c, closed) { var m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); }), !!closed), 60, r, 8, !!closed), mat(c)); return reg(null, m); }
+    cyl(null, 0.4, 0.1, 0x9aa0a8, 2.65, 0.35, 0.2, "x");
+    cyl(null, 0.28, 0.6, 0xb8bcc2, 2.25, 1.45, 1.3, "x");
+    cyl(null, 0.3, 0.1, 0x9aa0a8, 2.65, 1.45, 1.3, "x");
+    tube([[2.65, 1.78, 1.3], [2.65, 1.45, 1.62], [2.65, 0.9, 1.0], [2.65, 0.35, 0.62], [2.65, -0.08, 0.2], [2.65, 0.35, -0.22], [2.65, 0.8, 0.4], [2.65, 1.45, 0.98]], 0.035, 0x1d2126, true);
+    cyl(null, 0.22, 0.45, 0x3a4048, 2.9, 2.35, 1.65);
+    cyl(null, 0.24, 0.08, 0xd9a32a, 2.9, 2.62, 1.65);
+    tube([[2.9, 2.12, 1.65], [2.75, 1.9, 1.6], [2.4, 1.75, 1.45]], 0.06, 0x1d2126);
+    tube([[2.1, 1.35, 1.58], [2.25, 1.1, 1.78], [2.45, 0.75, 1.82], [2.6, 0.2, 1.6], [2.75, -0.25, 0.6], [2.4, -0.38, -1.3], [1.2, -0.38, -1.9]], 0.05, 0x9aa0a8);
+    cyl("pspress", 0.1, 0.32, 0x6b7480, 2.35, 0.93, 1.8, "z");
+    box(null, 0.16, 0.12, 0.14, 0x1d2126, 2.35, 0.93, 2.02);
+    tube([[2.35, 0.93, 2.09], [2.5, 1.2, 2.15], [2.7, 1.7, 2.0], [2.6, 2.1, 1.2]], 0.025, 0x1d2126);
+    cyl(null, 0.12, 4.6, 0x8f939a, 0.5, -0.38, -1.95, "x");
+    cyl("cat", 0.32, 1.0, 0x7a5a48, 1.4, -0.25, -1.75, "z");
+    cyl(null, 0.1, 1.2, 0x5a5f66, 1.4, -0.25, -2.85, "z");
+    cyl("o2r", 0.07, 0.3, 0x6b7480, 1.4, -0.05, -2.45, "x");
+    [[-2.62, 1], [2.92, -1]].forEach(function (q) {
+      cyl(null, 0.48, 0.06, 0x8a6f5a, q[0], 0.3, 1.9, "x");
+      cyl(null, 0.18, 0.25, 0x5a5f66, q[0] + 0.15 * q[1], 0.3, 1.9, "x");
+      cyl("vss", 0.06, 0.22, 0x6b7480, q[0] + 0.2 * q[1], 0.62, 1.68);
+      tube([[q[0] + 0.2 * q[1], 0.75, 1.68], [q[0] + 0.35 * q[1], 1.1, 1.5], [q[0] + 0.5 * q[1], 1.6, 1.2]], 0.022, 0x1d2126);
+    });
+    cyl("vss", 0.08, 0.26, 0x6b7480, -2.0, 0.35, 0.98, "z");
+    box("vss", 0.8, 0.3, 0.1, 0x1d2126, -1.5, 2.62, -2.85);
+    var sigLines = [];
+    function sig(pts, c) { var m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); })), 60, 0.035, 6), new THREE.MeshBasicMaterial({ color: c })); m.visible = false; root.add(m); sigLines.push(m); }
+    sig([[-2.82, 0.75, 1.68], [-2.7, 1.7, 0.9], [-2.2, 2.6, -1.4], [-1.6, 2.62, -2.75]], 0x4cc2ff);
+    sig([[3.12, 0.75, 1.68], [3.0, 1.9, 0.9], [1.4, 3.0, -1.6], [-1.3, 2.68, -2.75]], 0x4cc2ff);
+    sig([[-1.5, 2.8, -2.8], [-1.2, 3.3, -2.2], [-0.6, 3.4, -1.6]], 0x4cc2ff);
+    sig([[-2.0, 0.35, 1.12], [-2.5, 1.0, 0.6], [-2.2, 2.8, -0.6], [-0.75, 3.4, -1.55]], 0xffb02e);
+    tube([[-2.0, 0.35, 1.12], [-2.15, 0.7, 1.25], [-2.1, 1.4, 1.1]], 0.022, 0x1d2126);
+    box(null, 4.6, 0.35, 0.5, 0x3a4048, -0.6, 2.0, -2.75, 0.55);
+    var wg = new THREE.Group(); wg.position.set(-1.5, 2.15, -3.3); wg.rotation.x = 0.3; root.add(wg);
+    function wadd(k, m) { if (k) { m.userData.base = m.material.color.getHex(); (parts[k] = parts[k] || []).push(m); } wg.add(m); return m; }
+    function wbox(k, w, h, d, c, x, y, z) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); return wadd(k, m); }
+    wadd(null, new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.065, 12, 48), mat(0x2a2f35)));
+    var hub = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.12, 32), mat(0x2a2f35)); hub.rotation.x = Math.PI / 2; wadd("airbag", hub);
+    wbox("airbag", 0.34, 0.28, 0.05, 0x4a5058, 0, 0.01, -0.08);
+    [0.07, 0.11, 0.15].forEach(function (rr) { var t = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.012, 6, 30), mat(0xd9a32a)); t.position.z = 0.0; wadd(null, t); });
+    wbox(null, 0.08, 0.05, 0.04, 0x1d2126, 0.0, -0.17, 0.0);
+    wbox(null, 0.36, 0.09, 0.05, 0x2a2f35, -0.36, -0.02, 0); wbox(null, 0.36, 0.09, 0.05, 0x2a2f35, 0.36, -0.02, 0); wbox(null, 0.09, 0.34, 0.05, 0x2a2f35, 0, -0.37, 0);
+    wbox(null, 0.25, 0.21, 0.02, 0xc9ccd1, 0.35, -0.008, -0.035);
+    [[0.3, 0.045], [0.4, 0.045], [0.3, -0.06], [0.4, -0.06]].forEach(function (q) { wbox("steer", 0.088, 0.072, 0.035, 0xaeb2b8, q[0], q[1], -0.055); });
+    var cw = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.3, -0.02, 0.0), new THREE.Vector3(0.22, -0.06, 0.03), new THREE.Vector3(0.14, -0.08, 0.02)]), 20, 0.012, 6), mat(0x1d2126)); wadd(null, cw);
+    [[-0.3, 0.045], [-0.4, 0.045], [-0.35, -0.06]].forEach(function (q) { wbox(null, 0.075, 0.06, 0.035, 0x6b7480, q[0], q[1], -0.045); });
+    var cs = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 32), mat(0xc98a2a)); cs.rotation.x = Math.PI / 2; cs.position.z = 0.09; wadd(null, cs);
+    var col = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.7, 16), mat(0x22262b)); col.rotation.x = Math.PI / 2; col.position.z = 0.45; wadd(null, col);
+    [[-3.0, 1.9], [3.3, 1.9]].forEach(function (q) { var t = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.5, 24), mat(0x22262b, 0.18)); t.rotation.z = Math.PI / 2; t.position.set(q[0], 0.3, q[1]); t.material.depthWrite = false; root.add(t); });
+    var ringMat = new THREE.MeshBasicMaterial({ color: 0xff5d63, transparent: true }), ringGeo = new THREE.TorusGeometry(0.2, 0.025, 8, 40), rings = [];
+    function setRings(ps) { rings.forEach(function (rg) { sc.remove(rg); }); rings = ps.map(function (q) { var rg = new THREE.Mesh(ringGeo, ringMat); rg.position.copy(q); sc.add(rg); return rg; }); }
+    var anchors = [
+      { t: "Двигатель", p: [1.9, 0.6, 0.98] }, { t: "Вариатор", p: [-1.45, 1.75, 0.5] },
+      { t: "Стартер", p: [-0.85, 1.55, -1.3] }, { t: "Щит салона", p: [3.2, 2.6, -2.3] },
+      { t: "Перед машины", p: [0.2, -0.2, 2.6] }, { t: "Руль", p: [-1.5, 2.9, -3.3] }
+    ].map(function (a) { var d = document.createElement("div"); d.className = "lb"; d.textContent = a.t; host.appendChild(d); return { el: d, v: new THREE.Vector3(-a.p[0], a.p[1], a.p[2]) }; });
+    var CTX = {
+      pspress: [{ t: "Насос ГУР", p: [2.2, 1.85, 1.35] }, { t: "Бачок ГУР", p: [2.9, 2.95, 1.65] }, { t: "Трубка высокого давления", p: [2.85, -0.15, 1.15] }, { t: "Ремень", p: [2.75, 0.85, 0.15] }, { t: "Рулевая рейка", p: [0.3, -0.75, -1.95] }, { t: "Разъём", p: [2.7, 1.25, 2.35] }],
+      vss: [{ t: "ABS, левое колесо", p: [-2.75, -0.5, 1.9], hot: true }, { t: "ABS, правое колесо", p: [3.05, 1.35, 2.1], hot: true }, { t: "Датчик вариатора", p: [-1.6, 1.15, 1.2], hot: true }, { t: "Приборка", p: [-2.2, 3.1, -2.85], hot: true }, { t: "ЭБУ сравнивает", p: [-0.4, 4.1, -1.6] }, { t: "Сигнал 2: вариатор", p: [-2.75, 2.2, 0.0] }],
+      tcc: [{ t: "Клапан блокировки (внутри)", p: [-1.0, -0.3, 0.95], hot: true }, { t: "Разъём вариатора", p: [-1.0, 2.4, -0.3], hot: true }, { t: "Гидротрансформатор", p: [0.3, 1.45, 0.95] }, { t: "Гидроблок", p: [-2.25, 0.5, 1.0] }, { t: "Поддон", p: [-2.3, -0.2, 0.7] }],
+      knock: [{ t: "Впускной коллектор (снимают)", p: [1.2, 2.55, 1.65] }, { t: "Разъём и жгут датчика", p: [2.35, 1.2, 1.4] } ],
+      crank: [{ t: "Стартер (ориентир)", p: [-0.75, 1.62, -1.25] }, { t: "Разъём и провод", p: [0.75, 0.25, -1.45] }, { t: "Сигнальный диск (внутри)", p: [0.6, 1.3, -0.8] }],
+      steer: [{ t: "MAIN · RES/+ · SET/− · CANCEL", p: [-1.12, 2.43, -3.42] }, { t: "Кнопки магнитолы", p: [-1.92, 2.0, -3.42] }, { t: "Подушка (прозрачная)", p: [-1.5, 2.62, -3.42] }, { t: "Шлейф руля (спираль)", p: [-1.5, 1.55, -3.25] }]
+    };
+    var ctxL = [];
+    Object.keys(CTX).forEach(function (k) { CTX[k].forEach(function (a) { var d = document.createElement("div"); d.className = a.hot ? "lb hot" : "lb"; if (!a.hot) d.style.borderColor = "rgba(76,194,255,.6)"; d.textContent = a.t; host.appendChild(d); ctxL.push({ k: k, el: d, v: new THREE.Vector3(-a.p[0], a.p[1], a.p[2]) }); }); });
+    var hot = document.createElement("div"); hot.className = "lb hot"; host.appendChild(hot);
+    var hotV = new THREE.Vector3(), target = new THREE.Vector3(0, 0.9, -0.4), tGoal = target.clone();
+    var view = { th: 2.45, ph: 0.35, rad: 8 }, goal = { th: 2.45, ph: 0.35, rad: 8 }, spin = false, cur = null;
+    function setBtn(id) { ["lvPart", "lvTop", "lvBelow"].forEach(function (k) { $("#" + k).classList.toggle("on", k === id); }); }
+    function center(k) { sc.updateMatrixWorld(true); var c = new THREE.Vector3(); parts[k].forEach(function (m) { c.add(m.getWorldPosition(new THREE.Vector3())); }); return c.divideScalar(parts[k].length); }
+    function partView() { var v = LOC[cur].v; goal.th = -v[0]; goal.ph = v[1]; goal.rad = v[2]; tGoal.copy(center(cur)); }
+    $("#lvPart").onclick = function () { if (cur) partView(); spin = false; $("#lvSpin").classList.remove("on"); setBtn("lvPart"); };
+    $("#lvTop").onclick = function () { goal.th = 1.2; goal.ph = 1.3; goal.rad = 9.5; tGoal.set(-0.4, 1, -0.3); spin = false; $("#lvSpin").classList.remove("on"); setBtn("lvTop"); };
+    $("#lvBelow").onclick = function () { goal.th = 2.6; goal.ph = -0.45; goal.rad = 8; tGoal.set(-0.4, 0.5, -0.8); spin = false; $("#lvSpin").classList.remove("on"); setBtn("lvBelow"); };
+    $("#lvSpin").onclick = function () { spin = !spin; this.classList.toggle("on", spin); };
+    function zoom(f) { goal.rad = Math.max(1.8, Math.min(22, goal.rad * f)); }
+    $("#lvIn").onclick = function () { zoom(0.8); };
+    $("#lvOut").onclick = function () { zoom(1.25); };
+    host.addEventListener("wheel", function (e) { e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : 0.89); }, { passive: false });
+    var ptrs = {}, pinch = 0;
+    function pdist() { var k = Object.keys(ptrs); if (k.length < 2) return 0; var a = ptrs[k[0]], b = ptrs[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
+    host.addEventListener("pointerdown", function (e) { ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; pinch = pdist(); spin = false; $("#lvSpin").classList.remove("on"); try { host.setPointerCapture(e.pointerId); } catch (x) {} });
+    host.addEventListener("pointermove", function (e) {
+      var pt = ptrs[e.pointerId]; if (!pt) return;
+      var dx = e.clientX - pt.x, dy = e.clientY - pt.y; pt.x = e.clientX; pt.y = e.clientY;
+      if (Object.keys(ptrs).length >= 2) { var d = pdist(); if (pinch > 0 && d > 0) zoom(pinch / d); pinch = d; return; }
+      goal.th -= dx * 0.01; goal.ph = Math.max(-1.2, Math.min(1.45, goal.ph + dy * 0.01)); setBtn("");
+    });
+    function pend(e) { delete ptrs[e.pointerId]; pinch = pdist(); }
+    host.addEventListener("pointerup", pend); host.addEventListener("pointercancel", pend);
+    window.addEventListener("resize", function () { W = host.clientWidth; H = host.clientHeight; if (!W) return; r.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix(); });
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches, t0 = performance.now();
+    function place(el, v) { var p = v.clone().project(cam), ok = p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05; el.style.display = ok ? "block" : "none"; var hw = el.offsetWidth / 2 + 4; el.style.left = Math.max(hw, Math.min(W - hw, (p.x + 1) / 2 * W)) + "px"; el.style.top = ((1 - p.y) / 2 * H) + "px"; }
+    function frame(now) {
+      requestAnimationFrame(frame);
+      if ($("#locCard").hidden || !W) return;
+      if (spin) goal.th += 0.006;
+      view.th += (goal.th - view.th) * 0.1; view.ph += (goal.ph - view.ph) * 0.1; view.rad += (goal.rad - view.rad) * 0.1; target.lerp(tGoal, 0.1);
+      cam.position.set(target.x + view.rad * Math.cos(view.ph) * Math.sin(view.th), target.y + view.rad * Math.sin(view.ph), target.z + view.rad * Math.cos(view.ph) * Math.cos(view.th));
+      cam.lookAt(target);
+      var s = reduce ? 1.15 : 1 + 0.35 * Math.sin((now - t0) / 300);
+      rings.forEach(function (rg) { rg.lookAt(cam.position); rg.scale.set(s, s, s); });
+      ringMat.opacity = reduce ? 0.9 : 0.95 - 0.5 * (s - 1) / 0.35;
+      r.render(sc, cam);
+      var camDir = cam.position.clone().sub(target).normalize();
+      anchors.forEach(function (a) { if ((cur && (LOC[cur].multi || CTX[cur])) || a.v.clone().sub(target).dot(camDir) < -0.5) { a.el.style.display = "none"; return; } place(a.el, a.v); });
+      ctxL.forEach(function (a) { if (a.k !== cur || a.v.clone().sub(target).dot(camDir) < -0.5) { a.el.style.display = "none"; return; } place(a.el, a.v); });
+      if (cur && !LOC[cur].multi) place(hot, hotV); else hot.style.display = "none";
+    }
+    requestAnimationFrame(frame);
+    L3 = {
+      focus: function (key) {
+        Object.keys(parts).forEach(function (k) { parts[k].forEach(function (m) { m.material.color.setHex(m.userData.base); m.material.emissive && m.material.emissive.setHex(0x000000); }); });
+        ["cvt", "bell", "airbox", "intake", "block", "airbag"].forEach(function (k) { parts[k].forEach(function (m) { m.material.transparent = false; m.material.opacity = 1; m.material.depthWrite = true; }); });
+        (LOC[key].xray || []).forEach(function (k) { parts[k].forEach(function (m) { m.material.transparent = true; m.material.opacity = 0.22; m.material.depthWrite = false; }); });
+        cur = key;
+        sigLines.forEach(function (m) { m.visible = key === "vss"; });
+        parts[key].forEach(function (m) { m.material.color.setHex(0xff5d63); m.material.emissive.setHex(0x661015); });
+        var p = center(key);
+        setRings(LOC[key].multi ? parts[key].map(function (m) { return m.getWorldPosition(new THREE.Vector3()); }) : [p]); hotV.set(p.x, p.y - (key === "steer" ? 0.24 : 0.45), p.z + (key === "pspress" ? 0.25 : 0)); hot.textContent = LOC[key].n;
+        W = host.clientWidth; H = host.clientHeight; r.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix();
+        partView(); setBtn("lvPart"); spin = false; $("#lvSpin").classList.remove("on");
+      }
+    };
+    return L3;
+  }
+  function showWhere(code) {
+    var key = CODE_LOC[code]; if (!key) return;
+    var loc = LOC[key], card = $("#locCard"), view = $("#locView");
+    card.hidden = false;
+    $("#locTitle").textContent = "Где искать: " + code;
+    $("#locWhere").textContent = loc.w; $("#locCheck").textContent = loc.c;
+    var btns = document.querySelector(".loc-btns");
+    if (loc.none || !window.THREE) {
+      view.classList.add("loc-nomodel"); btns.hidden = true;
+      view.querySelectorAll("canvas,.lb").forEach(function (n) { n.style.visibility = "hidden"; });
+      var msg = view.querySelector(".nm") || view.appendChild(Object.assign(document.createElement("div"), { className: "nm" }));
+      msg.textContent = loc.none ? "Эта деталь находится не в моторном отсеке, 3D-схема не нужна." : "3D-схема не загрузилась. Описание ниже.";
+    } else {
+      view.classList.remove("loc-nomodel"); btns.hidden = false;
+      var nm = view.querySelector(".nm"); if (nm) nm.remove();
+      view.querySelectorAll("canvas,.lb").forEach(function (n) { n.style.visibility = ""; });
+      var L = initLoc(); if (L) L.focus(key);
+    }
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  $("#dtcList").addEventListener("click", function (e) { var b = e.target.closest("button.where"); if (b) showWhere(b.getAttribute("data-code")); });
+  $("#locClose").addEventListener("click", function () { $("#locCard").hidden = true; });
+
+  /* ---------- Controls ---------- */
+  function stopAll() {
+    session++;
+    if (demo) { clearInterval(demo.timer); demo = null; }
+    if (link && link.native) link.close();
+    if (link && link.dev && link.dev.gatt && link.dev.gatt.connected) { try { link.dev.gatt.disconnect(); } catch (e) {} }
+    link = null; endTrip(); prev = null;
+    setStatus("", "Не подключено"); $("#btnStop").disabled = true; $("#btnDtc").disabled = true;
+  }
+  $("#btnDemo").addEventListener("click", startDemo);
+  $("#btnBle").addEventListener("click", connectBle);
+  $("#btnStop").addEventListener("click", function () { if (NATIVE) userStop(); else stopAll(); });
+  $("#btnEndTrip").addEventListener("click", endTrip);
+  $("#btnDtc").addEventListener("click", function () {
+    if (demo) {
+      renderDtcGroups([
+        { name: "Блок двигателя", codes: ["P0335", "P0328", "P0550", "P1564", "P1574"] },
+        { name: "Блок коробки (вариатор)", codes: ["P0725", "P0744"] }
+      ], true);
+      renderFreeze({ code: "P0335", speed: 34, rpm: 1450, coolant: 88, load: 27.1, throttle: 14.1, stft: 1.6, ltft: 2.3, iat: 31 });
+      $("#btnClearDtc").disabled = false;
+    } else readDtcReal();
+  });
+  $("#btnClearDtc").addEventListener("click", function () {
+    showNotice('<b>Сбросить ошибки?</b><div style="margin-top:6px">Сброс стирает коды и стоп-кадр, лампа Check Engine погаснет. Если неисправность не устранена, ошибка вернётся через одну-две поездки. Сбрасывайте после ремонта, при включённом зажигании и заглушенном двигателе.</div><div class="pick"><button id="clrYes">Да, сбросить ошибки</button><button id="clrNo">Отмена</button></div>');
+    $("#clrNo").onclick = function () { showNotice(null); };
+    $("#clrYes").onclick = clearCodes;
+  });
+
+  /* ---------- History & settings ---------- */
+  function fmtDate(t) { var d = new Date(t); return ("0" + d.getDate()).slice(-2) + "." + ("0" + (d.getMonth() + 1)).slice(-2) + " " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function saveTrip(t) {
+    var list = lsGet("obdTrips", []);
+    list.unshift({ start: t.start, end: Date.now(), time: Math.round(t.time), dist: +t.dist.toFixed(3), max: Math.round(t.max), fuel: +t.fuel.toFixed(3), brake: t.brake, accel: t.accel, maxCool: t.maxCool, minVolt: t.minVolt, maxCvt: t.maxCvt, samples: t.samples || [] });
+    lsSet("obdTrips", list.slice(0, 50));
+    lsSet("obdKm", lsGet("obdKm", 0) + t.dist); renderSvc();
+    renderHistory();
+  }
+  var clearArmed = false;
+  function renderHistory() {
+    var list = lsGet("obdTrips", []), km = 0, fuel = 0;
+    list.forEach(function (t) { km += t.dist; fuel += t.fuel; });
+    var log = lsGet("obdDtcLog", []);
+    function per(days) { var from = Date.now() - days * 864e5, k = 0, f = 0; list.forEach(function (t) { if (t.start >= from) { k += t.dist; f += t.fuel; } }); return k ? days + " дн.: " + k.toFixed(1) + " км, " + f.toFixed(1) + " л" + (price() ? ", " + fmtSum(f * price()) : "") : ""; }
+    var pr = [per(7), per(30)].filter(Boolean).join(" · ");
+    $("#histSum").textContent = list.length ? (pr ? "За " + pr + ". " : "") + "Поездок: " + list.length + " · " + km.toFixed(1) + " км" + (km > 1 && fuel > 0 ? " · средний расход " + (fuel / km * 100).toFixed(1) + " л/100" : "") + (log.length ? " · ошибки читались " + fmtDate(log[0].t) + ": " + log[0].codes.length + " шт." : "")
+      : "Поездки появятся здесь после первой реальной поездки с адаптером. Демо-поездки не сохраняются.";
+    $("#histList").innerHTML = list.slice(0, 15).map(function (t, i) {
+      var cons = t.dist > 0.3 && t.fuel > 0 ? (t.fuel / t.dist * 100).toFixed(1) + " л/100" : "";
+      var extra = [cons, price() && t.fuel ? fmtSum(t.fuel * price()) : "", t.maxCvt != null ? "вариатор до " + t.maxCvt + " °C" : "", t.maxCool != null ? "ОЖ до " + t.maxCool + " °C" : "", t.minVolt != null ? "сеть от " + t.minVolt + " В" : "", (t.brake + t.accel) ? "резких манёвров: " + (t.brake + t.accel) : ""].filter(Boolean).join(" · ");
+      return '<li class="hist-row"><div class="d"><b>' + fmtDate(t.start) + " · " + t.dist.toFixed(1) + " км · " + fmtDur(t.time) + "</b><span>" + (extra || "макс. " + t.max + " км/ч") + '</span></div><button class="ghost" data-exp="' + i + '">Таблица</button></li>';
+    }).join("");
+    $("#btnClearHist").disabled = !list.length && !log.length;
+  }
+  async function exportTrip(t) {
+    var rows = ["секунды;скорость, км/ч;обороты;ОЖ, °C;напряжение, В;нагрузка, %;вариатор, °C"].concat((t.samples || []).map(function (r) { return r.join(";"); }));
+    var csv = "\ufeffПоездка " + fmtDate(t.start) + ";" + t.dist.toFixed(2) + " км;" + fmtDur(t.time) + "\n" + rows.join("\n");
+    var name = "poezdka-" + new Date(t.start).toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".csv";
+    var FS = window.capacitorFilesystem, SH = window.capacitorShare;
+    if (NATIVE && FS && SH) {
+      try {
+        var r = await FS.Filesystem.writeFile({ path: name, data: csv, directory: FS.Directory.Cache, encoding: FS.Encoding.UTF8 });
+        await SH.Share.share({ title: name, url: r.uri, dialogTitle: "Отправить поездку" });
+      } catch (e) { if (!/cancel/i.test(String(e && e.message))) showNotice("Не удалось отправить таблицу: " + esc(e && e.message ? e.message : e)); }
+      return;
+    }
+    try { await navigator.clipboard.writeText(csv); showNotice("Таблица поездки скопирована: вставьте её в Excel или Google Таблицы."); }
+    catch (e) { showNotice("Не удалось скопировать таблицу."); }
+  }
+  $("#histList").addEventListener("click", function (e) { var b = e.target.closest("button[data-exp]"); if (b) exportTrip(lsGet("obdTrips", [])[+b.getAttribute("data-exp")]); });
+  $("#btnClearHist").addEventListener("click", function () {
+    var b = this;
+    if (!clearArmed) { clearArmed = true; b.textContent = "Точно очистить?"; setTimeout(function () { clearArmed = false; b.textContent = "Очистить"; }, 4000); return; }
+    clearArmed = false; b.textContent = "Очистить"; lsSet("obdTrips", []); lsSet("obdDtcLog", []); renderHistory();
+  });
+  [["optAuto", "auto", "obdAuto"], ["optAwake", "awake", "obdAwake"], ["optBg", "bg", "obdBg"], ["optVoice", "voice", "obdVoice"]].forEach(function (o) {
+    var el = $("#" + o[0]); el.checked = !!opts[o[1]];
+    el.addEventListener("change", function () {
+      opts[o[1]] = el.checked; lsSet(o[2], el.checked);
+      if (o[1] === "awake" && KA) (el.checked && link ? KA.keepAwake() : KA.allowSleep()).catch(function () {});
+      if (o[1] === "bg" && !el.checked) { if (FGS && bgOn) FGS.stopForegroundService().catch(function () {}); bgOn = false; }
+    });
+  });
+  if (!NATIVE) $("#setCard").hidden = true;
+
+  /* ---------- Research: find BYD EV/HEV/ODO counters by known values ---------- */
+  var research = { busy: false, stop: false, log: [], hits: {} };
+  function rlog(t) { research.log.push(t); if (research.log.length > 20000) research.log.shift(); }
+  function rstatus(t) { $("#rsStatus").textContent = t; }
+  function rTargets() {
+    var t = []; [["ODO", "#rsOdo"], ["EV", "#rsEv"], ["HEV", "#rsHev"]].forEach(function (q) { var v = +$(q[1]).value; if (v > 0) t.push({ n: q[0], v: v }); });
+    return t;
+  }
+  function hexBytes(h) { var b = []; for (var i = 0; i + 1 < h.length; i += 2) b.push(parseInt(h.substr(i, 2), 16)); return b; }
+  function findValues(bytes, where, targets) {
+    var found = [];
+    for (var i = 0; i < bytes.length; i++) for (var len = 2; len <= 4 && i + len <= bytes.length; len++) {
+      var be = 0, le = 0;
+      for (var j = 0; j < len; j++) { be = be * 256 + bytes[i + j]; le += bytes[i + j] * Math.pow(256, j); }
+      [["BE", be, bytes[i]], ["LE", le, bytes[i + len - 1]]].forEach(function (e) {
+        if (len > 2 && e[2] === 0) return;
+        [1, 0.1, 10].forEach(function (sc) {
+          var v = e[1] * sc;
+          targets.forEach(function (t) {
+            if (Math.abs(v - t.v) <= Math.max(3, t.v * 0.002)) {
+              var key = where + "|" + i + "|" + len + "|" + e[0] + "|" + sc + "|" + t.n;
+              if (!research.hits[key]) { research.hits[key] = 1; found.push({ t: t.n, where: where, txt: t.n + " ≈ " + Math.round(v) + " км: " + where + ", байты " + (i + 1) + "–" + (i + len) + " (" + e[0] + (sc !== 1 ? ", ×" + sc : "") + ")" }); }
+            }
+          });
+        });
+      });
+    }
+    return found;
+  }
+  function showHits(list) {
+    if (!list.length) return;
+    list.forEach(function (h) { rlog("НАЙДЕНО " + h.txt); });
+    var el = $("#rsHits"); if (el.querySelector(".empty")) el.innerHTML = "";
+    el.innerHTML += list.map(function (h) { return '<li><span class="sev warn">' + h.t + "</span><span>" + esc(h.txt) + "</span></li>"; }).join("");
+  }
+  async function rBegin() {
+    if (!link || demo) { rstatus("Сначала подключите адаптер к машине (не демо)."); return false; }
+    if (research.busy) return false;
+    if (!rTargets().length) { rstatus("Введите хотя бы одно число с приборной панели: ODO, EV или HEV."); return false; }
+    research.busy = true; research.stop = false; $("#rsStop").disabled = false;
+    rlog("=== " + new Date().toLocaleString("ru-RU") + " VIN " + carVin() + " цели: " + rTargets().map(function (t) { return t.n + "=" + t.v; }).join(" "));
+    await new Promise(function (r) { setTimeout(r, 400); });
+    return true;
+  }
+  async function rEnd() {
+    try { await link.send("ATH0", 2000); await link.send("ATCAF1", 2000); await link.send("ATST32", 2000); await link.send("ATAT1", 2000); await link.send("ATSH7DF", 2000); } catch (e) {}
+    research.busy = false; $("#rsStop").disabled = true;
+  }
+  async function rFindEcus() {
+    if (!(await rBegin())) return;
+    var L = link, ecus = [];
+    try {
+      await L.send("ATH0", 2000); await L.send("ATAT0", 2000); await L.send("ATST19", 2000);
+      for (var id = 0x700; id <= 0x7F7 && !research.stop; id++) {
+        if (id === 0x7DF) continue;
+        var h = id.toString(16).toUpperCase(); rstatus("Ищу блоки: " + h + " из 7F7… найдено " + ecus.length);
+        await L.send("ATSH" + h, 2000);
+        var r = clean(await L.send("3E00", 1500));
+        if (/^7E00|7E00/.test(r) || /^7F3E/.test(r)) { ecus.push(h); rlog("блок " + h + " ответил: " + r.slice(0, 40)); }
+      }
+      lsSet("obdRsEcus", ecus);
+      rstatus("Найдено блоков: " + ecus.length + (ecus.length ? " (" + ecus.join(", ") + "). Теперь шаг 3." : ". Возможно, шлюз BYD не пускает к блокам; попробуйте шаг 2."));
+      renderRs();
+    } catch (e) { rstatus("Ошибка: " + (e.message || e)); }
+    await rEnd();
+  }
+  async function rListen() {
+    if (!(await rBegin())) return;
+    var L = link, targets = rTargets(), frames = 0;
+    try {
+      await L.send("ATH1", 2000); await L.send("ATS0", 2000); await L.send("ATCAF0", 2000);
+      rstatus("Слушаю шину 30 секунд… Можно нажимать педаль и переключать режимы EV/HEV.");
+      var raw = await L.monitor(30000);
+      var lines = raw.split(/[\r\n]+/).map(function (l) { return l.replace(/\s+/g, "").toUpperCase(); }).filter(function (l) { return /^[0-9A-F]{5,}$/.test(l); });
+      var ids = {};
+      lines.forEach(function (l) {
+        var id = l.length % 2 ? l.slice(0, 3) : l.slice(0, 8), data = l.slice(id.length);
+        frames++; ids[id] = (ids[id] || 0) + 1;
+        if (ids[id] <= 3) rlog("кадр " + id + " " + data);
+        showHits(findValues(hexBytes(data), "кадр шины " + id, targets));
+      });
+      var bufFull = /BUFFER FULL/i.test(raw);
+      rstatus("Кадров: " + frames + ", разных ID: " + Object.keys(ids).length + (bufFull ? " (адаптер не успевал, часть кадров пропущена)" : "") + (frames ? "" : ". Шина молчит: вероятно, шлюз BYD закрывает её. Используйте шаги 1 и 3."));
+    } catch (e) { rstatus("Ошибка: " + (e.message || e)); }
+    await rEnd();
+  }
+  var RS_RANGES = [[0xDD00, 0xDD3F], [0xF180, 0xF1FF], [0x0100, 0x01FF], [0x0200, 0x02FF], [0xB000, 0xB0FF], [0xD000, 0xD0FF], [0x1000, 0x10FF], [0xF400, 0xF4FF]];
+  async function rScan() {
+    var ecus = lsGet("obdRsEcus", []);
+    if (!ecus.length) { rstatus("Сначала шаг 1: найти блоки."); return; }
+    if (!(await rBegin())) return;
+    var L = link, targets = rTargets(), total = 0, ok = 0;
+    RS_RANGES.forEach(function (r) { total += (r[1] - r[0] + 1) * ecus.length; });
+    try {
+      await L.send("ATH0", 2000); await L.send("ATAT0", 2000); await L.send("ATST19", 2000);
+      var done = 0;
+      for (var e = 0; e < ecus.length && !research.stop; e++) {
+        await L.send("ATSH" + ecus[e], 2000);
+        for (var g = 0; g < RS_RANGES.length && !research.stop; g++) for (var did = RS_RANGES[g][0]; did <= RS_RANGES[g][1] && !research.stop; did++) {
+          done++;
+          var d = ("000" + did.toString(16).toUpperCase()).slice(-4);
+          if (done % 10 === 0) rstatus("Перебираю: блок " + ecus[e] + ", параметр " + d + " · " + Math.round(done / total * 100) + "% · ответов " + ok);
+          var raw = await L.send("22" + d, 1500).catch(function () { return ""; });
+          var b = isoBytes(raw, "62" + d);
+          if (b && b.length) { ok++; rlog("блок " + ecus[e] + " DID " + d + ": " + b.map(function (x) { return ("0" + x.toString(16)).slice(-2); }).join("").toUpperCase()); showHits(findValues(b, "блок " + ecus[e] + " DID " + d, targets)); }
+        }
+      }
+      rstatus((research.stop ? "Остановлено. " : "Готово. ") + "Параметров с ответом: " + ok + ". " + ($("#rsHits").querySelector(".empty") ? "Совпадений пока нет: отправьте лог, разберу вручную." : "Совпадения ниже: отправьте лог мне для проверки."));
+    } catch (e) { rstatus("Ошибка: " + (e.message || e)); }
+    await rEnd();
+  }
+  function renderRs() {
+    var y = lsGet("obdByd", {}), o = curOdo();
+    if (!$("#rsOdo").value && o != null) $("#rsOdo").value = Math.round(o);
+    if (!$("#rsEv").value && y.ev != null) $("#rsEv").value = y.ev;
+    if (!$("#rsHev").value && y.hev != null) $("#rsHev").value = y.hev;
+    var ecus = lsGet("obdRsEcus", []);
+    $("#rsEcus").textContent = ecus.length ? "Блоки: " + ecus.join(", ") : "";
+  }
+  async function rShare() {
+    var txt = research.log.join("\n") || "Лог пуст.", name = "byd-research-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".txt";
+    var FS = window.capacitorFilesystem, SH = window.capacitorShare;
+    if (NATIVE && FS && SH) { try { var r = await FS.Filesystem.writeFile({ path: name, data: txt, directory: FS.Directory.Cache, encoding: FS.Encoding.UTF8 }); await SH.Share.share({ title: name, url: r.uri, dialogTitle: "Отправить лог" }); } catch (e) {} return; }
+    try { await navigator.clipboard.writeText(txt); rstatus("Лог скопирован."); } catch (e) {}
+  }
+  $("#rsFind").addEventListener("click", rFindEcus);
+  $("#rsListen").addEventListener("click", rListen);
+  $("#rsScan").addEventListener("click", rScan);
+  $("#rsStop").addEventListener("click", function () { research.stop = true; if (link && link.stopMonitor) link.stopMonitor(); rstatus("Останавливаю…"); });
+  $("#rsShare").addEventListener("click", rShare);
+
+  /* ---------- Car identity ---------- */
+  var MY_VIN = "", MYC = "ABCDEFGHJKLMNPRSTVWXY";
+  var WMI = { "1N4": "Nissan", "1N6": "Nissan", "3N1": "Nissan", "5N1": "Nissan", "JN1": "Nissan", "JN8": "Nissan", "LGX": "BYD", "LC0": "BYD", "NTH": "BYD", "XWB": "Chevrolet (UzAuto)", "XWF": "Chevrolet (UzAuto)", "KMH": "Hyundai", "KNA": "Kia", "JTD": "Toyota", "JTM": "Toyota", "WVW": "Volkswagen" };
+  function vinYear(v) { var c = v.charAt(9); if (/[1-9]/.test(c)) return 2000 + +c; var i = MYC.indexOf(c); return i >= 0 ? 2010 + i : null; }
+  function carVin() { return lsGet("obdVin", null) || MY_VIN; }
+  function carName() { var v = carVin(); if (!v || v === MY_VIN) return "Nissan Altima 2.5 · 2009"; var md = /^1N4A[LB]/.test(v) ? "Nissan Altima" + (v.charAt(7) === "D" ? " 2.5" : "") : /^NTHC/.test(v) ? "BYD Song PLUS DM-i" : (WMI[v.slice(0, 3)] || "Автомобиль"); return md + (vinYear(v) ? " · " + vinYear(v) : ""); }
+  function renderCar() { var v = carVin(); $("#carLine").innerHTML = "<b>" + esc(carName()) + "</b>" + (v ? " · VIN " + esc(v) + (lsGet("obdVin", null) ? " · прочитан с машины" : "") : " · VIN прочитается с машины при подключении"); }
+
+  /* ---------- Money and service ---------- */
+  function fmtKm(n) { return Math.round(n).toLocaleString("ru-RU") + " км"; }
+  function fmtSum(n) { return (Math.round(n / 100) * 100).toLocaleString("ru-RU") + " сум"; }
+  function price() { return +lsGet("obdPrice", 0) || 0; }
+  var SVC = [
+    { k: "oil", n: "Масло двигателя и фильтр", km: 8000 },
+    { k: "cvtf", n: "Масло вариатора (Nissan NS-2)", km: 40000 },
+    { k: "air", n: "Воздушный фильтр", km: 15000 },
+    { k: "cabin", n: "Салонный фильтр", km: 15000 },
+    { k: "brake", n: "Тормозная жидкость", km: 40000 },
+    { k: "plugs", n: "Свечи зажигания (иридиевые)", km: 100000 }
+  ];
+  function curOdo() { var o = lsGet("obdOdo", null); if (!o) return null; return o.base + (lsGet("obdKm", 0) - o.kmAt) + (trip && !trip.demo ? trip.dist : 0); }
+  function carType() { var t = lsGet("obdCarType", null); if (t) return t; return /^(LGX|LC0|NTH)/.test(carVin()) ? "byd" : "gas"; }
+  function fmtD(t) { var d = new Date(t); return ("0" + d.getDate()).slice(-2) + "." + ("0" + (d.getMonth() + 1)).slice(-2) + "." + d.getFullYear(); }
+  function addMonths(t, m) { var d = new Date(t); d.setMonth(d.getMonth() + m); return d.getTime(); }
+  function bydState() {
+    var y = lsGet("obdByd", {}), odo = curOdo(), now = Date.now(), DAY = 864e5, res = [];
+    // engine oil: by HEV mileage or time, whichever first
+    var oil = { it: { k: "oil", n: "Масло двигателя (по HEV)" } }, dueKm = null, dueT = null, first = y.oilHev == null;
+    if (first) { dueKm = 3500; dueT = y.buy ? addMonths(y.buy, 6) : null; } else { dueKm = y.oilHev + 5000; dueT = y.oilDate ? addMonths(y.oilDate, 12) : null; }
+    var leftKm = y.hev != null ? dueKm - y.hev : null, leftD = dueT != null ? Math.round((dueT - now) / DAY) : null;
+    oil.last = y.oilHev; oil.lastDate = y.oilDate;
+    oil.lvl = (leftKm != null && leftKm < 0) || (leftD != null && leftD < 0) ? "crit" : (leftKm != null && leftKm <= 500) || (leftD != null && leftD <= 30) ? "warn" : (leftKm != null || leftD != null) ? "ok" : "";
+    oil.txt = leftKm == null && leftD == null ? "укажите пробег HEV" + (first ? " и дату покупки" : "") :
+      leftD != null && leftD < 0 ? "срок прошёл " + fmtD(dueT) + ", менять по времени" :
+      leftKm != null && leftKm < 0 ? "просрочено на " + fmtKm(-leftKm) + " HEV" :
+      [leftKm != null ? "через " + fmtKm(leftKm) + " HEV" : "", leftD != null ? (leftKm != null ? "или " : "") + "до " + fmtD(dueT) : ""].filter(Boolean).join(" ");
+    oil.rule = first ? "первая замена: 3 500 км HEV или 6 месяцев после покупки" : "далее каждые 5 000 км HEV или 1 год, что раньше";
+    oil.left = leftKm; res.push(oil);
+    // reduction gear oil: by ODO
+    var gear = { it: { k: "gear", n: "Редукторное масло (по ODO)" } }, gFirst = y.gearOdo == null, gDue = gFirst ? 10000 : y.gearOdo + 30000, gLeft = odo != null ? gDue - odo : null;
+    gear.last = y.gearOdo; gear.left = gLeft;
+    gear.lvl = gLeft == null ? "" : gLeft < 0 ? "crit" : gLeft <= 1000 ? "warn" : "ok";
+    gear.txt = gLeft == null ? "укажите пробег ODO" : gLeft < 0 ? "просрочено на " + fmtKm(-gLeft) : "через " + fmtKm(gLeft);
+    gear.rule = gFirst ? "первая замена на 10 000 км ODO" : "далее каждые 30 000 км ODO";
+    res.push(gear);
+    return res;
+  }
+  function svcState() {
+    if (carType() === "byd") return bydState();
+    var odo = curOdo(), last = lsGet("obdSvc", {});
+    return SVC.map(function (it) {
+      var l = last[it.k], left = odo != null && l != null ? l + it.km - odo : null;
+      return { it: it, last: l, left: left, lvl: left == null ? "" : left < 0 ? "crit" : left <= 1000 ? "warn" : "ok",
+        txt: left == null ? (odo == null ? "сначала укажите пробег" : "укажите, на каком пробеге меняли") : left < 0 ? "просрочено на " + fmtKm(-left) : "через " + fmtKm(left), rule: "каждые " + fmtKm(it.km) };
+    });
+  }
+  function renderSvc() {
+    var odo = curOdo(), byd = carType() === "byd", y = lsGet("obdByd", {});
+    $("#carType").value = byd ? "byd" : "gas"; $("#bydBox").hidden = !byd;
+    if (byd) { $("#evIn").placeholder = y.ev != null ? fmtKm(y.ev) : "км"; $("#hevIn").placeholder = y.hev != null ? fmtKm(y.hev) : "км"; $("#buyIn").value = y.buy ? new Date(y.buy).toISOString().slice(0, 10) : ""; }
+    $("#odoInfo").textContent = (odo != null ? "ODO по расчёту: " + fmtKm(odo) + ". Растёт сам по записанным поездкам; если разойдётся с одометром, введите заново." : "Введите показание одометра, дальше приложение будет само прибавлять пройденные километры.") +
+      (byd ? " Пробеги EV и HEV машина по OBD не отдаёт: обновляйте их с приборной панели" + (y.hevAt ? " (последний раз " + fmtD(y.hevAt) + ")" : "") + "." : "");
+    $("#svcList").innerHTML = svcState().map(function (x) {
+      var ph = x.it.k === "oil" && byd ? "менял на HEV, км" : "менял на, км";
+      return '<li class="svc-row"><div class="h"><b>' + x.it.n + '</b><span class="st ' + x.lvl + '">' + x.txt + '</span></div><div class="f"><input type="number" inputmode="numeric" data-svc="' + x.it.k + '" placeholder="' + ph + '" value="' + (x.last != null ? Math.round(x.last) : "") + '"><button class="ghost" data-done="' + x.it.k + '">Сделано сейчас</button></div><span class="st">' + x.rule + (x.lastDate ? " · последняя " + fmtD(x.lastDate) : "") + "</span></li>";
+    }).join("");
+  }
+  $("#carType").addEventListener("change", function () { lsSet("obdCarType", this.value); renderSvc(); });
+  $("#odoSave").addEventListener("click", function () {
+    var v = +$("#odoIn").value; if (!(v > 0)) return;
+    lsSet("obdOdo", { base: v - (trip && !trip.demo ? trip.dist : 0), kmAt: lsGet("obdKm", 0) }); $("#odoIn").value = ""; renderSvc();
+  });
+  $("#hevSave").addEventListener("click", function () {
+    var y = lsGet("obdByd", {}), ev = $("#evIn").value, hev = $("#hevIn").value;
+    if (ev !== "") y.ev = +ev; if (hev !== "") { y.hev = +hev; y.hevAt = Date.now(); }
+    lsSet("obdByd", y); $("#evIn").value = ""; $("#hevIn").value = ""; renderSvc();
+  });
+  $("#buyIn").addEventListener("change", function () { var y = lsGet("obdByd", {}); y.buy = this.value ? new Date(this.value).getTime() : null; lsSet("obdByd", y); renderSvc(); });
+  $("#svcList").addEventListener("change", function (e) {
+    var i = e.target.closest("input[data-svc]"); if (!i) return;
+    var k = i.getAttribute("data-svc"), v = i.value === "" ? null : +i.value;
+    if (carType() === "byd") { var y = lsGet("obdByd", {}); if (k === "oil") { y.oilHev = v; if (v == null) y.oilDate = null; } else y.gearOdo = v; lsSet("obdByd", y); }
+    else { var last = lsGet("obdSvc", {}); if (v == null) delete last[k]; else last[k] = v; lsSet("obdSvc", last); }
+    renderSvc();
+  });
+  $("#svcList").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-done]"); if (!b) return;
+    var k = b.getAttribute("data-done"), odo = curOdo();
+    if (carType() === "byd") {
+      var y = lsGet("obdByd", {});
+      if (k === "oil") { if (y.hev == null) { showNotice("Сначала введите текущий пробег HEV с приборной панели."); return; } y.oilHev = y.hev; y.oilDate = Date.now(); }
+      else { if (odo == null) { showNotice("Сначала введите пробег ODO."); return; } y.gearOdo = Math.round(odo); }
+      lsSet("obdByd", y);
+    } else { if (odo == null) { showNotice("Сначала введите пробег по одометру."); return; } var last = lsGet("obdSvc", {}); last[k] = Math.round(odo); lsSet("obdSvc", last); }
+    renderSvc();
+  });
+  function checkSvcDue() {
+    var due = svcState().filter(function (x) { return x.lvl === "warn" || x.lvl === "crit"; });
+    if (!due.length) return;
+    var today = new Date().toDateString(); if (lsGet("obdSvcSaid", "") === today) return; lsSet("obdSvcSaid", today);
+    var txt = due.map(function (x) { return x.it.n.toLowerCase() + " (" + x.txt + ")"; }).join(", ");
+    raise("svc", due.some(function (x) { return x.lvl === "crit"; }) ? "warn" : "info", "Пора на ТО: " + txt + ".", "Пора на техобслуживание: " + due.map(function (x) { return x.it.n.split(" (")[0].toLowerCase(); }).join(", ") + ".");
+    tgSend("svc", "Пора на ТО: " + txt + ".");
+  }
+
+  /* ---------- Report for the service ---------- */
+  function buildReport() {
+    var out = [], log = lsGet("obdDtcLog", []), bat = lsGet("obdBattery", null), tr = lsGet("obdTrips", []), odo = curOdo();
+    out.push("Бортовой монитор, отчёт " + fmtDate(Date.now()));
+    out.push(carName() + ", VIN " + carVin());
+    var yb = lsGet("obdByd", {});
+    if (carType() === "byd") out.push("Пробег: ODO " + (odo != null ? fmtKm(odo) : "не указан") + ", EV " + (yb.ev != null ? fmtKm(yb.ev) : "не указан") + ", HEV " + (yb.hev != null ? fmtKm(yb.hev) : "не указан"));
+    else if (odo != null) out.push("Пробег: " + fmtKm(odo));
+    out.push(log.length ? "Ошибки (" + fmtDate(log[0].t) + "): " + (log[0].codes.length ? log[0].codes.map(function (c) { return c + (DTC[c] ? " " + DTC[c][0] : ""); }).join("; ") : "нет") : "Ошибки: не читались");
+    if (bat) out.push("Аккумулятор (" + fmtDate(bat.t) + "): в покое " + bat.rest.toFixed(2) + " В, при пуске " + bat.crank.toFixed(1) + " В, " + batVerdict(bat)[1]);
+    var mc = null; tr.slice(0, 10).forEach(function (t) { if (t.maxCvt != null) mc = Math.max(mc == null ? -99 : mc, t.maxCvt); });
+    if (mc != null) out.push("Вариатор: масло до " + mc + " °C за последние поездки");
+    var due = svcState().filter(function (x) { return x.lvl === "warn" || x.lvl === "crit"; });
+    if (due.length) out.push("Пора менять: " + due.map(function (x) { return x.it.n + " (" + x.txt + ")"; }).join("; "));
+    if (tr.length) { var q = tr[0]; out.push("Последняя поездка " + fmtDate(q.start) + ": " + q.dist.toFixed(1) + " км" + (q.maxCool != null ? ", ОЖ до " + q.maxCool + " °C" : "")); }
+    return out.join("\n");
+  }
+  $("#btnReport").addEventListener("click", async function () {
+    var t = buildReport(), SH = window.capacitorShare;
+    if (NATIVE && SH) { try { await SH.Share.share({ title: "Отчёт по машине", text: t, dialogTitle: "Отправить отчёт" }); } catch (e) {} return; }
+    try { await navigator.clipboard.writeText(t); showNotice("Отчёт скопирован."); } catch (e) { showNotice(esc(t).replace(/\n/g, "<br>")); }
+  });
+  $("#btnReportCopy").addEventListener("click", async function () {
+    var t = buildReport();
+    try { await navigator.clipboard.writeText(t); showNotice("Отчёт скопирован: вставьте его в Telegram или в карточку машины в «База MK DIRECT»."); }
+    catch (e) { showNotice(esc(t).replace(/\n/g, "<br>")); }
+  });
+
+  /* ---------- Voice ---------- */
+  var TTS = window.capacitorTextToSpeech ? capacitorTextToSpeech.TextToSpeech : null, lastSay = {}, ttsWarned = false, actx = null;
+  function beep() {
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); var o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.18); } catch (e) {}
+  }
+  function say(key, text) {
+    if (!opts.voice) return;
+    var now = Date.now(); if (lastSay[key] && now - lastSay[key] < 120000) return; lastSay[key] = now;
+    beep();
+    setTimeout(function () {
+      if (TTS && NATIVE) TTS.speak({ text: text, lang: "ru-RU", rate: 1.0, pitch: 1.0, volume: 1.0, category: "playback" }).catch(function () {
+        if (!ttsWarned) { ttsWarned = true; showNotice("Голосовые предупреждения: на телефоне нет русского синтеза речи. Установите «Синтезатор речи Google» и русский голос: Настройки → Общие настройки → Язык и ввод → Синтез речи."); }
+      });
+      else if (window.speechSynthesis) { try { var u = new SpeechSynthesisUtterance(text); u.lang = "ru-RU"; speechSynthesis.speak(u); } catch (e) {} }
+    }, 250);
+  }
+
+  /* ---------- Telegram ---------- */
+  var tg = lsGet("obdTg", { token: "", chat: null, user: "", on: false }), lastTg = {};
+  function tgApi(method, body) {
+    return fetch("https://api.telegram.org/bot" + tg.token + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).then(function (r) { return r.json(); });
+  }
+  function tgSend(key, text) {
+    if (!tg.on || !tg.token || !tg.chat || demo) return;
+    var now = Date.now(); if (key) { if (lastTg[key] && now - lastTg[key] < 600000) return; lastTg[key] = now; }
+    tgApi("sendMessage", { chat_id: tg.chat, text: carName() + "\n" + text }).catch(function () {});
+  }
+  function renderTg() {
+    $("#tgToken").value = tg.token || "";
+    $("#optTg").checked = !!(tg.on && tg.chat); $("#optTg").disabled = !tg.chat;
+    $("#tgInfo").textContent = tg.chat ? "Привязан бот @" + tg.user + ". Сообщения приходят в ваш чат с ботом." : "Бот ещё не привязан.";
+  }
+  $("#tgLink").addEventListener("click", async function () {
+    var token = $("#tgToken").value.trim();
+    if (!/^\d+:[\w-]{20,}$/.test(token)) { $("#tgInfo").textContent = "Токен выглядит неверно. Он похож на 123456789:AAE…, его выдаёт @BotFather."; return; }
+    tg.token = token; tg.chat = null; $("#tgInfo").textContent = "Проверяю бота…";
+    try {
+      var me = await tgApi("getMe"); if (!me.ok) throw new Error(me.description || "неверный токен");
+      tg.user = me.result.username;
+      var up = await tgApi("getUpdates", { limit: 50 }), chat = null;
+      (up.result || []).forEach(function (u) { var m = u.message || u.my_chat_member; if (m && m.chat) chat = m.chat.id; });
+      lsSet("obdTg", tg);
+      if (!chat) { $("#tgInfo").innerHTML = "Бот @" + esc(tg.user) + ' найден. Откройте его в Telegram (<a href="https://t.me/' + esc(tg.user) + '" style="color:var(--accent)">t.me/' + esc(tg.user) + "</a>), нажмите «Старт» и затем снова «Привязать»."; renderTgCheck(); return; }
+      tg.chat = chat; tg.on = true; lsSet("obdTg", tg); renderTg();
+      await tgApi("sendMessage", { chat_id: chat, text: "Бортовой монитор подключён. Сюда будут приходить уведомления о машине." });
+    } catch (e) { $("#tgInfo").textContent = "Не получилось: " + (e && e.message ? e.message : e) + ". Проверьте токен и интернет."; }
+  });
+  function renderTgCheck() { $("#optTg").checked = false; $("#optTg").disabled = true; }
+  $("#optTg").addEventListener("change", function () { tg.on = this.checked; lsSet("obdTg", tg); });
+  $("#priceIn").value = price() || "";
+  $("#priceIn").addEventListener("change", function () { lsSet("obdPrice", +this.value || 0); renderTrip(); renderHistory(); });
+
+  renderCar();
+  renderSvc();
+  renderRs();
+  renderBattery();
+  renderTg();
+  renderTrip();
+  renderHistory();
+  var savedA = NATIVE ? lsGet("obdAdapter", null) : null;
+  if (NATIVE) $("#howTo").innerHTML = "<li>Вставьте адаптер в разъём OBD2 под рулём и включите зажигание.</li><li>Адаптер с обычным Bluetooth сначала сопрягите в настройках телефона (код обычно 1234). Адаптер BLE сопрягать не нужно.</li><li>Закройте Car Scanner: адаптер держит только одно подключение.</li><li>Нажмите «Подключить адаптер» и выберите его в списке.</li>";
+  if (savedA && savedA.address && opts.auto) connectNativeTo(savedA);
+  else {
+    startDemo();
+    if (savedA && savedA.address) {
+      showNotice('Последний адаптер: <b>' + esc(savedA.name) + '</b><div class="pick"><button id="quickConn">Подключиться к ' + esc(savedA.name) + '<span>' + (savedA.type === "ble" ? "BLE" : "Bluetooth") + '</span></button></div>');
+      $("#quickConn").onclick = function () { connectNativeTo(savedA); };
+    }
+  }
+})();
+</script>
+</body>
+</html>
