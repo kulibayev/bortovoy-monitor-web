@@ -305,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.34</footer>
+  <footer>Прототип v0.35</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1004,8 +1004,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   }
 
   /* ---------- Session log for remote analysis ---------- */
-  var slog = [];
-  function slogAdd(t) { var d = new Date(); slog.push(("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2) + "." + ("00" + d.getMilliseconds()).slice(-3) + " " + t); if (slog.length > 30000) slog.splice(0, 5000); var c = $("#slogCount"); if (c) c.textContent = "Записей в журнале: " + slog.length; }
+  var slog = (function () { try { return JSON.parse(localStorage.getItem("obdSlog") || "[]"); } catch (e) { return []; } })(), slogT = null;
+  function slogPersist() { if (slogT) return; slogT = setTimeout(function () { slogT = null; try { localStorage.setItem("obdSlog", JSON.stringify(slog.slice(-8000))); } catch (e) {} }, 1500); }
+  function slogAdd(t) { var d = new Date(); slog.push(("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2) + "." + ("00" + d.getMilliseconds()).slice(-3) + " " + t); if (slog.length > 30000) slog.splice(0, 5000); slogPersist(); var c = $("#slogCount"); if (c) c.textContent = "Записей в журнале: " + slog.length; }
   function tapLink(L) {
     if (L.__tapped) return; L.__tapped = true;
     var orig = L.send;
@@ -1020,8 +1021,20 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var txt = head.concat(slog).join("\n"), name = "obd-log-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".txt";
     var FS = window.capacitorFilesystem, SH = window.capacitorShare;
     if (NATIVE && FS && SH) { try { var r = await FS.Filesystem.writeFile({ path: name, data: txt, directory: FS.Directory.Cache, encoding: FS.Encoding.UTF8 }); await SH.Share.share({ title: name, url: r.uri, dialogTitle: "Отправить журнал" }); return; } catch (e) {} }
-    try { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); showNotice("Журнал сохранён в загрузки: " + name); return; } catch (e) {}
-    try { await navigator.clipboard.writeText(txt); showNotice("Журнал скопирован, вставьте его в сообщение."); } catch (e) {}
+    var ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.85);display:flex;flex-direction:column;gap:8px;padding:16px";
+    ov.innerHTML = '<div style="color:#fff">Журнал (' + slog.length + ' записей). Нажмите «Скопировать» и вставьте в чат Claude, или «Поделиться».</div><textarea readonly style="flex:1;font:11px monospace;background:#0b0e12;color:#cfd6df;border:1px solid #333;border-radius:8px;padding:8px"></textarea><div class="field"><button id="slCopy">Скопировать</button><button class="ghost" id="slShare">Поделиться</button><button class="ghost" id="slClose">Закрыть</button></div>';
+    document.body.appendChild(ov); var ta = ov.querySelector("textarea"); ta.value = txt;
+    ov.querySelector("#slClose").onclick = function () { ov.remove(); };
+    ov.querySelector("#slCopy").onclick = async function () {
+      var ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {}
+      if (!ok) { try { ta.removeAttribute("readonly"); ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length); ok = document.execCommand("copy"); ta.setAttribute("readonly", ""); } catch (e) {} }
+      this.textContent = ok ? "Скопировано ✓" : "Не вышло: выделите текст вручную";
+    };
+    ov.querySelector("#slShare").onclick = async function () {
+      try { if (navigator.canShare && navigator.canShare({ files: [new File([txt], name, { type: "text/plain" })] })) { await navigator.share({ files: [new File([txt], name, { type: "text/plain" })], title: name }); return; } } catch (e) {}
+      try { await navigator.share({ title: name, text: txt }); } catch (e) { this.textContent = "Поделиться не вышло"; }
+    };
   }
   async function autoCheck() {
     if (!link) { showNotice("Сначала подключите адаптер и включите зажигание."); return; }
@@ -1042,6 +1055,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   $("#btnCheck").addEventListener("click", autoCheck);
   $("#btnSlogSave").addEventListener("click", slogSave);
   $("#btnSlogClear").addEventListener("click", function () { slog = []; slogAdd("журнал очищен"); });
+  if (slog.length) { var c0 = $("#slogCount"); if (c0) c0.textContent = "Записей в журнале: " + slog.length; }
   function bgUpdate(text) { if (bgOn) bgStart(text); }
   function bgStop() {
     if (KA) KA.allowSleep().catch(function () {});
