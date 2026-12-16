@@ -305,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.37</footer>
+  <footer>Прототип v0.38</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -752,7 +752,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   async function readCvt(L) {
     var raw = "";
     try { await L.send("ATSH7E1", 2000); raw = await L.send("2101", 3000); } catch (e) {}
-    try { await L.send("ATSH7DF", 2000); } catch (e) {}
+    try { await restoreHdr(L); } catch (e) {}
     var d = isoBytes(raw, "6101"), t = null;
     if (d && d.length > 29) { var x = cvtTemp(d[29]); if (x > -40 && x < 160) t = x; }
     if (t != null) { car.cvt = "ok"; car.cvtFail = 0; }
@@ -925,8 +925,11 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     };
   }
   // Find a working OBD protocol: auto first, then each protocol explicitly (some adapters/cars need it).
+  var OBD_HDR = "7DF";
+  async function restoreHdr(L) { await L.send("ATSH" + OBD_HDR, 2000); await L.send(OBD_HDR === "7DF" ? "ATCRA" : "ATCRA7E8", 2000); }
   function okReply(r) { var c = clean(String(r || "")); return /4100[0-9A-F]{8}/.test(c); }
   async function findProtocol(L) {
+    OBD_HDR = "7DF";
     var key = "obdProto", saved = lsGet(key, null), order = ["0", "6", "7", "8", "9", "3", "4", "5", "1", "2"];
     if (saved) order = [saved].concat(order.filter(function (p) { return p !== saved; }));
     for (var i = 0; i < order.length; i++) {
@@ -942,6 +945,18 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         return;
       }
     }
+    // Extra attempts on CAN 500k with long timeouts and direct addresses, plus a short bus monitor for the log.
+    var tries = [["ATSP6", "ATAT0", "ATSTFF", "ATSH7DF", "0100"], ["ATSH7E0", "ATCRA7E8", "0100"], ["ATSH7E0", "ATCRA7E8", "09 02"], ["ATCRA", "ATSH7E1", "0100"], ["ATSH7DF", "ATSP7", "0100"], ["ATSP6", "ATSH7DF", "ATCRA", "ATAT1", "ATST32"]];
+    setStatus("", "Пробую прямые адреса…");
+    for (var t = 0; t < tries.length; t++) {
+      for (var j = 0; j < tries[t].length; j++) {
+        var cmd = tries[t][j], rr = "";
+        try { rr = await L.send(cmd.replace(/ /g, ""), /^AT/.test(cmd) ? 3000 : 6000); } catch (e) { rr = ""; }
+        if (/^0100$|^0902$/.test(cmd.replace(/ /g, "")) && okReply(rr)) { slogAdd("ответ получен через " + tries[t].join(" ")); try { L.protocol = clean(await L.send("ATDPN")); } catch (e) {} lsSet(key, String(L.protocol || "6").replace(/^A/, "")); if (/7E0/.test(tries[t].join())) { slogAdd("работает только прямой адрес 7E0"); OBD_HDR = "7E0"; } return; }
+      }
+    }
+    try { await L.send("ATSP6", 3000); await L.send("ATH1", 2000); if (L.monitor) { var mon = await L.monitor(2500); slogAdd("монитор шины CAN 2,5 с: " + (String(mon || "").replace(/[\r\n]+/g, " | ").slice(0, 1500) || "тишина")); } } catch (e) {}
+    try { await L.send("ATH0", 2000); } catch (e) {}
     throw new Error("Машина не отвечает ни по одному протоколу OBD (UNABLE TO CONNECT). Проверьте, что зажигание включено (горят лампы на панели) или заведите двигатель, затем подключитесь снова.");
   }
   async function runSession(L, my, name) {
@@ -1274,7 +1289,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         if (r && r.alive) { found.push(ids[i]); groups.push({ name: ecuName(ids[i]) + (r.codes.length ? "" : ": ошибок нет"), codes: r.codes, notes: r.notes }); }
       }
     } finally {
-      try { await L.send("ATCRA", 2000); await L.send("ATST32", 2000); await L.send("ATSH7DF", 2000); } catch (e) {}
+      try { await L.send("ATST32", 2000); await restoreHdr(L); } catch (e) {}
       research.busy = false; $("#btnDeep").disabled = !link;
     }
     if (found.length) lsSet(key, found);
