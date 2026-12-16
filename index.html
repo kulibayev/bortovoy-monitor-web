@@ -305,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.38</footer>
+  <footer>Прототип v0.39</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -691,6 +691,16 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       for (var off = 1; off <= 32; off++) if ((mask >>> (32 - off)) & 1) sup[base + off] = 1;
       if (!(mask & 1)) break;
     }
+    if (!Object.keys(sup).length) {
+      // Some ECUs answer the support request with zeros; ask the common sensors one by one.
+      slogAdd("список поддерживаемых датчиков пуст, проверяю датчики по одному");
+      var probe = ["0C", "0D", "05", "04", "11", "10", "0F", "42", "06", "07", "2F", "0B", "0E", "1F", "46", "5C"];
+      for (var i = 0; i < probe.length; i++) {
+        var v = null; try { v = await queryPid(L, probe[i]); } catch (e) {}
+        if (v && v.length) sup[parseInt(probe[i], 16)] = 1;
+      }
+      slogAdd("ответили датчики: " + (Object.keys(sup).map(function (x) { return (+x).toString(16).toUpperCase(); }).join(" ") || "ни один"));
+    }
     return sup;
   }
   async function realLoop(L, my) {
@@ -952,7 +962,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       for (var j = 0; j < tries[t].length; j++) {
         var cmd = tries[t][j], rr = "";
         try { rr = await L.send(cmd.replace(/ /g, ""), /^AT/.test(cmd) ? 3000 : 6000); } catch (e) { rr = ""; }
-        if (/^0100$|^0902$/.test(cmd.replace(/ /g, "")) && okReply(rr)) { slogAdd("ответ получен через " + tries[t].join(" ")); try { L.protocol = clean(await L.send("ATDPN")); } catch (e) {} lsSet(key, String(L.protocol || "6").replace(/^A/, "")); if (/7E0/.test(tries[t].join())) { slogAdd("работает только прямой адрес 7E0"); OBD_HDR = "7E0"; } return; }
+        if (/^0100$|^0902$/.test(cmd.replace(/ /g, "")) && okReply(rr)) { slogAdd("ответ получен через " + tries[t].join(" ")); try { L.protocol = clean(await L.send("ATDPN")); } catch (e) {} lsSet(key, String(L.protocol || "6").replace(/^A/, "")); if (/7E0/.test(tries[t].join())) { slogAdd("работает только прямой адрес 7E0"); OBD_HDR = "7E0"; } try { await L.send("ATAT1", 2000); await L.send("ATST64", 2000); } catch (e) {} return; }
       }
     }
     try { await L.send("ATSP6", 3000); await L.send("ATH1", 2000); if (L.monitor) { var mon = await L.monitor(2500); slogAdd("монитор шины CAN 2,5 с: " + (String(mon || "").replace(/[\r\n]+/g, " | ").slice(0, 1500) || "тишина")); } } catch (e) {}
