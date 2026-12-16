@@ -305,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.32</footer>
+  <footer>Прототип v0.33</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1144,10 +1144,19 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     stopAll(); var my = ++session;
     var dev;
     try {
-      dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
+      var opts = window.__bleAll ? { acceptAllDevices: true, optionalServices: SERVICES } : {
+        filters: SERVICES.map(function (u) { return { services: [u] }; }).concat(["vLinker", "VLINK", "V-LINK", "IOS", "OBD", "ELM", "Vgate"].map(function (p) { return { namePrefix: p }; })),
+        optionalServices: SERVICES };
+      window.__bleAll = false;
+      slogAdd("requestDevice " + (opts.acceptAllDevices ? "(все устройства)" : "(фильтр адаптеров)"));
+      dev = await navigator.bluetooth.requestDevice(opts);
+      slogAdd("выбрано устройство: " + (dev && dev.name));
     } catch (e) {
       var blocked = e && (e.name === "SecurityError" || /permissions policy|not allowed/i.test(String(e.message)));
-      showNotice(blocked ? "Браузер блокирует Bluetooth на этой странице. Откройте kulibayev.github.io/bortovoy-monitor-web в браузере Bluefy." : "Адаптер не выбран.");
+      slogAdd("requestDevice ошибка: " + (e && e.name) + " " + (e && e.message));
+      showNotice(blocked ? "Браузер блокирует Bluetooth на этой странице. Откройте kulibayev.github.io/bortovoy-monitor-web в браузере Bluefy." :
+        'Адаптер не выбран. <span style="color:var(--muted)">(' + esc((e && e.name) || "") + ": " + esc((e && e.message) || "") + ')</span><div class="field" style="margin-top:8px"><button id="bleAllBtn">Показать все устройства</button></div>');
+      var ab = document.getElementById("bleAllBtn"); if (ab) ab.addEventListener("click", function () { window.__bleAll = true; connectBle(); });
       setStatus("", "Не подключено"); return;
     }
     showNotice(null); setStatus("", "Подключаюсь…");
