@@ -305,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.35</footer>
+  <footer>Прототип v0.36</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -924,14 +924,33 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       self._q = p.catch(function () {}); return p;
     };
   }
+  // Find a working OBD protocol: auto first, then each protocol explicitly (some adapters/cars need it).
+  function okReply(r) { var c = clean(String(r || "")); return /4100[0-9A-F]{8}/.test(c); }
+  async function findProtocol(L) {
+    var key = "obdProto", saved = lsGet(key, null), order = ["0", "6", "7", "8", "9", "3", "4", "5", "1", "2"];
+    if (saved) order = [saved].concat(order.filter(function (p) { return p !== saved; }));
+    for (var i = 0; i < order.length; i++) {
+      var p = order[i], r = "";
+      setStatus("", p === "0" ? "Ищу протокол машины…" : "Пробую протокол " + p + "…");
+      try { await L.send("ATSP" + p, 3000); r = await L.send("0100", p === "0" ? 15000 : 8000); } catch (e) { r = String(e && e.message || e); }
+      slogAdd("протокол " + p + ": " + (okReply(r) ? "ответ есть" : "нет ответа"));
+      if (okReply(r)) {
+        try { L.protocol = clean(await L.send("ATDPN")); } catch (e) {}
+        var num = String(L.protocol || "").replace(/^A/, "");
+        if (p === "0" && /^[1-9A-C]$/.test(num)) { try { await L.send("ATSP" + num, 3000); } catch (e) {} lsSet(key, num); }
+        else if (p !== "0") lsSet(key, p);
+        return;
+      }
+    }
+    throw new Error("Машина не отвечает ни по одному протоколу OBD (UNABLE TO CONNECT). Проверьте, что зажигание включено (горят лампы на панели) или заведите двигатель, затем подключитесь снова.");
+  }
   async function runSession(L, my, name) {
     queueLink(L); resetCar();
     if (!NATIVE && navigator.wakeLock) { try { navigator.wakeLock.request("screen").catch(function () {}); } catch (e) {} }
     showNotice(null); setStatus("", "Подключаюсь…");
     var steps = ["ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0"];
     for (var i = 0; i < steps.length; i++) await L.send(steps[i], steps[i] === "ATZ" ? 5000 : 3000);
-    await L.send("0100", 12000);
-    try { L.protocol = clean(await L.send("ATDPN")); } catch (e) {}
+    await findProtocol(L);
     setStatus("live", "Подключено: " + (name || "адаптер")); $("#btnStop").disabled = false; $("#btnDtc").disabled = false; $("#btnDeep").disabled = false; $("#btnDeepFull").disabled = false;
     await realLoop(L, my);
   }
@@ -1225,7 +1244,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function udsStatus(st) { var a = []; if (st & 8) a.push("подтверждена"); else if (st & 4) a.push("неподтверждённая"); if ((st & 1) && !(st & 8)) a.push("активна сейчас"); return a.join(", "); }
   async function udsRead(L, id, quick) {
     await L.send("ATSH" + id, 2000); await L.send("ATCRA" + hex3(parseInt(id, 16) + 8), 2000);
-    var raw = String(await L.send("1902FF", quick ? 1500 : 4000));
+    var raw = String(await L.send("1902FF", quick ? 2500 : 5000));
+    if (/UNABLE|CAN ERROR|BUS INIT|BUS ERROR/i.test(raw)) throw new Error("UNABLE: " + raw.replace(/\s+/g, " "));
     if (/7F19(11|22|7E|7F)/.test(raw.replace(/\s+/g, ""))) { try { await L.send("1003", 1500); raw = String(await L.send("1902FF", 4000)); } catch (e) {} }
     var b = isoBytes(raw, "5902");
     if (!b) return /7F19/.test(raw.replace(/\s+/g, "")) ? { alive: true, codes: [] } : null;
@@ -1249,7 +1269,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       for (var i = 0; i < ids.length; i++) {
         if (!link) break;
         if (i % 8 === 0) $("#dtcList").innerHTML = '<li class="empty" style="background:none;padding:0">Опрашиваю блоки: ' + (i + 1) + " из " + ids.length + (found.length ? ", найдено " + found.length : "") + "…</li>";
-        var r = null; try { r = await udsRead(L, ids[i], true); } catch (e) {}
+        var r = null; try { r = await udsRead(L, ids[i], true); } catch (e) { if (/UNABLE|SEARCHING/.test(String(e && e.message))) { slogAdd("нет связи с машиной, поиск блоков остановлен"); break; } }
         if (r && r.alive) { found.push(ids[i]); groups.push({ name: ecuName(ids[i]) + (r.codes.length ? "" : ": ошибок нет"), codes: r.codes, notes: r.notes }); }
       }
     } finally {
