@@ -185,6 +185,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   <section class="card">
     <div class="head-row"><h2>Коды ошибок</h2><div style="display:flex;gap:8px"><button class="ghost" id="btnClearDtc" disabled style="min-height:40px;padding:0 12px">Сбросить</button><button id="btnDtc" disabled style="min-height:40px">Прочитать ошибки</button></div></div>
+    <div class="field" style="margin-top:6px"><button class="ghost" id="btnDeep" disabled>Все блоки (глубокое чтение)</button><button class="ghost" id="btnDeepFull" disabled>Найти блоки заново</button></div>
     <ul class="list" id="dtcList"><li class="empty" style="background:none;padding:0">Подключите адаптер: ошибки прочитаются автоматически.</li></ul>
     <div id="ffBox"></div>
   </section>
@@ -296,7 +297,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.30</footer>
+  <footer>Прототип v0.31</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -561,17 +562,17 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     return DTC[c] || DTC[k] || null;
   }
   function sevLabel(s) { return s === "crit" ? "срочно" : s === "warn" ? "внимание" : "инфо"; }
-  function dtcRow(c) {
+  function dtcRow(c, note) {
     var d = dtcInfo(c) || ["Описание этого кода пока не добавлено в базу", "info", "Найдите код в справочнике кодов ошибок для вашей марки."];
-    var where = hasWhere(c) ? '<button class="where" data-code="' + c + '">Где искать</button>' : "";
-    return '<li class="dtc-row"><div class="h"><span class="code">' + c + '</span><span class="sev ' + d[1] + '">' + sevLabel(d[1]) + '</span>' + where + '</div><div>' + d[0] + '</div><div class="t">' + d[2] + '</div></li>';
+    var c5 = String(c).slice(0, 5), where = hasWhere(c5) ? '<button class="where" data-code="' + c5 + '">Где искать</button>' : "";
+    return '<li class="dtc-row"><div class="h"><span class="code">' + c + '</span><span class="sev ' + d[1] + '">' + sevLabel(d[1]) + '</span>' + where + '</div><div>' + d[0] + (note ? ' <span style="color:var(--muted)">(' + note + ')</span>' : '') + '</div><div class="t">' + d[2] + '</div></li>';
   }
   function renderDtcGroups(groups, demo) {
     var el = $("#dtcList"), total = 0;
     groups.forEach(function (g) { total += g.codes.length; });
     if (!total) { el.innerHTML = '<li class="empty" style="background:none;padding:0">Ошибок нет.</li>'; return; }
     el.innerHTML = groups.filter(function (g) { return g.codes.length; }).map(function (g) {
-      return '<li class="dtc-group">' + g.name + '</li>' + g.codes.map(dtcRow).join("");
+      return '<li class="dtc-group">' + g.name + '</li>' + g.codes.map(function (c) { return dtcRow(c, g.notes && g.notes[c]); }).join("");
     }).join("") + "";
   }
   function renderDtc(codes, demo) { renderDtcGroups([{ name: "Все блоки (OBD-II)", codes: codes }], demo); }
@@ -586,7 +587,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function startDemo() {
     stopAll();
     demo = { i: 0, left: SCRIPT[0][0], speed: 0, coolant: 46, phase: 0, tick: 0 };
-    setStatus("demo", "Демо-режим"); $("#btnStop").disabled = false; $("#btnDtc").disabled = false;
+    setStatus("demo", "Демо-режим"); $("#btnStop").disabled = false; $("#btnDtc").disabled = false; $("#btnDeep").disabled = false; $("#btnDeepFull").disabled = false;
     showNotice(null); $("#pidBox").hidden = true;
     demo.timer = setInterval(demoTick, 1000); demoTick();
     $("#btnDtc").click();
@@ -760,11 +761,21 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     } catch (e) { return null; }
   }
   async function readCodes(L) { return parseDtcResponse(await L.send("03", 8000), L.protocol); }
+  async function readObdGroups(L) {
+    var st = await readCodes(L), pe = [], pm = [];
+    try { pe = parseDtcResponse(await L.send("07", 8000), L.protocol, "47"); } catch (e) {}
+    try { pm = parseDtcResponse(await L.send("0A", 8000), L.protocol, "4A"); } catch (e) {}
+    return { stored: st, groups: [
+      { name: "Подтверждённые (горит или загорится Check Engine)", codes: st },
+      { name: "Неподтверждённые (появились недавно)", codes: pe.filter(function (c) { return st.indexOf(c) < 0; }) },
+      { name: "Постоянные (не стираются сбросом, уйдут сами после проверки)", codes: pm }
+    ] };
+  }
   function logCodes(codes) { var log = lsGet("obdDtcLog", []); log.unshift({ t: Date.now(), codes: codes }); lsSet("obdDtcLog", log.slice(0, 30)); renderHistory(); }
   async function afterConnect(L) {
     var vin = await readVin(L); if (vin) { lsSet("obdVin", vin); renderCar(); }
     try {
-      var codes = await readCodes(L); car.known = codes; renderDtc(codes, false); logCodes(codes);
+      var R = await readObdGroups(L), codes = R.stored; car.known = codes; renderDtcGroups(R.groups, false); logCodes(codes);
       $("#btnClearDtc").disabled = !codes.length;
       if (codes.length) await readFreezeShow(L); else renderFreeze(null);
     } catch (e) {}
@@ -913,7 +924,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     for (var i = 0; i < steps.length; i++) await L.send(steps[i], steps[i] === "ATZ" ? 5000 : 3000);
     await L.send("0100", 12000);
     try { L.protocol = clean(await L.send("ATDPN")); } catch (e) {}
-    setStatus("live", "Подключено: " + (name || "адаптер")); $("#btnStop").disabled = false; $("#btnDtc").disabled = false;
+    setStatus("live", "Подключено: " + (name || "адаптер")); $("#btnStop").disabled = false; $("#btnDtc").disabled = false; $("#btnDeep").disabled = false; $("#btnDeepFull").disabled = false;
     await realLoop(L, my);
   }
   /* ---------- Native: BLE, background, auto-reconnect ---------- */
@@ -1100,10 +1111,11 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       if (my === session) { setStatus("err", "Ошибка связи"); showNotice("Не удалось получить данные: " + (e && e.message ? e.message : e) + ". Проверьте, что зажигание включено."); }
     }
   }
-  function parseDtcResponse(raw, protocol) {
+  function parseDtcResponse(raw, protocol, pfx) {
+    pfx = pfx || "43";
     var isCan = /^[6-9A-C]/.test(String(protocol || "").replace(/^A(?=[0-9A-C])/, ""));
     var lines = String(raw).split(/[\r\n]+/).map(function (l) { return l.replace(/\s+/g, "").toUpperCase(); })
-      .filter(function (l) { return l && !/SEARCHING|NODATA|^OK$|^03$/.test(l); });
+      .filter(function (l) { return l && !/SEARCHING|NODATA|^OK$|^0[37A]$/.test(l); });
     var bufs = [], cur = null;
     lines.forEach(function (l) {
       if (/^[0-9A-F]{3}$/.test(l)) { cur = { s: "" }; bufs.push(cur); return; }
@@ -1113,7 +1125,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     });
     var codes = [];
     bufs.forEach(function (b) {
-      var h = b.s, k = h.indexOf("43"); if (k < 0) return; h = h.slice(k + 2);
+      var h = b.s, k = h.indexOf(pfx); if (k < 0) return; h = h.slice(k + 2);
       var n = 99;
       if (isCan && h.length >= 2) { n = parseInt(h.substr(0, 2), 16); h = h.slice(2); }
       for (var i = 0; i + 3 < h.length && n > 0; i += 4, n--) {
@@ -1127,11 +1139,60 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   async function readDtcReal() {
     if (!link) return;
     try {
-      var codes = await readCodes(link);
-      car.known = codes; renderDtc(codes, false); logCodes(codes);
+      var R = await readObdGroups(link), codes = R.stored;
+      car.known = codes; renderDtcGroups(R.groups, false); logCodes(codes);
       $("#btnClearDtc").disabled = !codes.length;
       if (codes.length) await readFreezeShow(link); else renderFreeze(null);
     } catch (e) { showNotice("Не удалось прочитать ошибки: " + esc(e.message || e)); }
+  }
+
+  /* ---------- Deep read: all control units over UDS (service 19 02) ---------- */
+  var ECU_NAMES = { "7E0": "Блок двигателя", "7E1": "Коробка / гибридный блок", "7E2": "Блок 7E2", "7E3": "Блок 7E3" };
+  function ecuName(id) { return ECU_NAMES[id] || ("Блок " + id); }
+  function hex3(n) { return ("00" + n.toString(16).toUpperCase()).slice(-3); }
+  function udsStatus(st) { var a = []; if (st & 8) a.push("подтверждена"); else if (st & 4) a.push("неподтверждённая"); if ((st & 1) && !(st & 8)) a.push("активна сейчас"); return a.join(", "); }
+  async function udsRead(L, id, quick) {
+    await L.send("ATSH" + id, 2000); await L.send("ATCRA" + hex3(parseInt(id, 16) + 8), 2000);
+    var raw = String(await L.send("1902FF", quick ? 1500 : 4000));
+    if (/7F19(11|22|7E|7F)/.test(raw.replace(/\s+/g, ""))) { try { await L.send("1003", 1500); raw = String(await L.send("1902FF", 4000)); } catch (e) {} }
+    var b = isoBytes(raw, "5902");
+    if (!b) return /7F19/.test(raw.replace(/\s+/g, "")) ? { alive: true, codes: [] } : null;
+    var codes = [], notes = {};
+    for (var i = 1; i + 3 < b.length; i += 4) {
+      var st = b[i + 3]; if (!(st & 0x0D)) continue;
+      var c = decodeDtc(b[i], b[i + 1]) + ("0" + b[i + 2].toString(16).toUpperCase()).slice(-2);
+      if (codes.indexOf(c) < 0) { codes.push(c); notes[c] = udsStatus(st); }
+    }
+    return { alive: true, codes: codes, notes: notes };
+  }
+  async function deepScan(full) {
+    if (!link || research.busy) return;
+    var L = link, key = "obdEcus_" + (carVin() || "_"), known = lsGet(key, null), ids = [];
+    if (full || !known) { for (var a = 0x700; a <= 0x7F7; a++) if (a !== 0x7DF) ids.push(hex3(a)); } else ids = known;
+    research.busy = true; $("#btnDeep").disabled = true;
+    var found = [], groups = [];
+    try {
+      await new Promise(function (r) { setTimeout(r, 600); });
+      await L.send("ATST19", 2000);
+      for (var i = 0; i < ids.length; i++) {
+        if (!link) break;
+        if (i % 8 === 0) $("#dtcList").innerHTML = '<li class="empty" style="background:none;padding:0">Опрашиваю блоки: ' + (i + 1) + " из " + ids.length + (found.length ? ", найдено " + found.length : "") + "…</li>";
+        var r = null; try { r = await udsRead(L, ids[i], true); } catch (e) {}
+        if (r && r.alive) { found.push(ids[i]); groups.push({ name: ecuName(ids[i]) + (r.codes.length ? "" : ": ошибок нет"), codes: r.codes, notes: r.notes }); }
+      }
+    } finally {
+      try { await L.send("ATCRA", 2000); await L.send("ATST32", 2000); await L.send("ATSH7DF", 2000); } catch (e) {}
+      research.busy = false; $("#btnDeep").disabled = !link;
+    }
+    if (found.length) lsSet(key, found);
+    if (!found.length) { $("#dtcList").innerHTML = '<li class="empty" style="background:none;padding:0">Ни один блок не ответил на запрос UDS. Возможно, машина не поддерживает такой опрос через этот разъём или адаптер.</li>'; return; }
+    var all = []; groups.forEach(function (g) { all = all.concat(g.codes); });
+    groups.sort(function (a, b) { return b.codes.length - a.codes.length; });
+    renderDtcGroups(groups.map(function (g) { return g.codes.length ? g : { name: g.name, codes: [] }; }), false);
+    var empty = groups.filter(function (g) { return !g.codes.length; }).map(function (g) { return g.name.replace(": ошибок нет", ""); });
+    $("#dtcList").insertAdjacentHTML("beforeend", '<li class="sub" style="background:none;padding:6px 0 0">Ответили блоки: ' + found.length + (empty.length ? ". Без ошибок: " + empty.join(", ") : "") + '. Кнопка «Сбросить» стирает только ошибки двигателя (OBD); ошибки других блоков стирает сервис.</li>');
+    if (!all.length && groups.length) $("#dtcList").insertAdjacentHTML("afterbegin", '<li class="empty" style="background:none;padding:0">Ошибок нет ни в одном блоке.</li>');
+    logCodes(all);
   }
   async function clearCodes() {
     if (demo) { renderDtc([], false); renderFreeze(null); $("#btnClearDtc").disabled = true; showNotice("Демо: ошибки сброшены. В настоящей машине код вернётся, если неисправность осталась."); return; }
@@ -1814,11 +1875,13 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (link && link.native) link.close();
     if (link && link.dev && link.dev.gatt && link.dev.gatt.connected) { try { link.dev.gatt.disconnect(); } catch (e) {} }
     link = null; endTrip(); prev = null;
-    setStatus("", "Не подключено"); $("#btnStop").disabled = true; $("#btnDtc").disabled = true;
+    setStatus("", "Не подключено"); $("#btnStop").disabled = true; $("#btnDtc").disabled = true; $("#btnDeep").disabled = true; $("#btnDeepFull").disabled = true;
   }
   $("#btnBle").addEventListener("click", connectBle);
   $("#btnStop").addEventListener("click", function () { if (NATIVE) userStop(); else stopAll(); });
   $("#btnEndTrip").addEventListener("click", endTrip);
+  $("#btnDeep").addEventListener("click", function () { if (!demo) deepScan(false); });
+  $("#btnDeepFull").addEventListener("click", function () { if (!demo) deepScan(true); });
   $("#btnDtc").addEventListener("click", function () {
     if (demo) {
       renderDtcGroups([
