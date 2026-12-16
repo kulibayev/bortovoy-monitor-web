@@ -148,7 +148,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <h1>Бортовой монитор</h1>
       <span class="pill" id="status"><span class="dot"></span><span id="statusText">Не подключено</span></span>
     </div>
-    <div class="car" id="carLine"><b>Nissan Altima 2.5 · 2009</b></div>
+    <div class="car" id="carLine">Модель и VIN определятся при подключении</div>
   </header>
 
   <div class="controls">
@@ -283,7 +283,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.21</footer>
+  <footer>Прототип v0.22</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1594,8 +1594,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   var WMI = { "1N4": "Nissan", "1N6": "Nissan", "3N1": "Nissan", "5N1": "Nissan", "JN1": "Nissan", "JN8": "Nissan", "LGX": "BYD", "LC0": "BYD", "NTH": "BYD", "XWB": "Chevrolet (UzAuto)", "XWF": "Chevrolet (UzAuto)", "KMH": "Hyundai", "KNA": "Kia", "JTD": "Toyota", "JTM": "Toyota", "WVW": "Volkswagen" };
   function vinYear(v) { var c = v.charAt(9); if (/[1-9]/.test(c)) return 2000 + +c; var i = MYC.indexOf(c); return i >= 0 ? 2010 + i : null; }
   function carVin() { return lsGet("obdVin", null) || MY_VIN; }
-  function carName() { var v = carVin(); if (!v || v === MY_VIN) return "Nissan Altima 2.5 · 2009"; var md = /^1N4A[LB]/.test(v) ? "Nissan Altima" + (v.charAt(7) === "D" ? " 2.5" : "") : /^NTHC/.test(v) ? "BYD Song PLUS DM-i" : (WMI[v.slice(0, 3)] || "Автомобиль"); return md + (vinYear(v) ? " · " + vinYear(v) : ""); }
-  function renderCar() { var v = carVin(); $("#carLine").innerHTML = "<b>" + esc(carName()) + "</b>" + (v ? " · VIN " + esc(v) + (lsGet("obdVin", null) ? " · прочитан с машины" : "") : " · VIN прочитается с машины при подключении"); }
+  function carName() { var v = carVin(); if (!v) return "Машина"; var md = /^1N4A[LB]/.test(v) ? "Nissan Altima" + (v.charAt(7) === "D" ? " 2.5" : "") : /^NTHC/.test(v) ? "BYD Song PLUS DM-i" : (WMI[v.slice(0, 3)] || "Автомобиль"); return md + (vinYear(v) ? " · " + vinYear(v) : ""); }
+  function renderCar() { var v = carVin(); $("#carLine").innerHTML = v ? "<b>" + esc(carName()) + "</b> · VIN " + esc(v) : "Модель и VIN определятся при подключении"; }
 
   /* ---------- Money and service ---------- */
   function fmtKm(n) { return Math.round(n).toLocaleString("ru-RU") + " км"; }
