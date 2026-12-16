@@ -152,7 +152,6 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   </header>
 
   <div class="controls">
-    <button class="primary" id="btnDemo">Демо-режим</button>
     <button id="btnBle">Подключить адаптер</button>
     <button class="ghost" id="btnStop" disabled>Отключиться</button>
   </div>
@@ -186,7 +185,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   <section class="card">
     <div class="head-row"><h2>Коды ошибок</h2><div style="display:flex;gap:8px"><button class="ghost" id="btnClearDtc" disabled style="min-height:40px;padding:0 12px">Сбросить</button><button id="btnDtc" disabled style="min-height:40px">Прочитать ошибки</button></div></div>
-    <ul class="list" id="dtcList"><li class="empty" style="background:none;padding:0">Нажмите «Прочитать ошибки» после запуска демо или подключения.</li></ul>
+    <ul class="list" id="dtcList"><li class="empty" style="background:none;padding:0">Подключите адаптер: ошибки прочитаются автоматически.</li></ul>
     <div id="ffBox"></div>
   </section>
 
@@ -272,12 +271,11 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <details>
       <summary>Как подключить настоящую машину</summary>
       <ol id="howTo">
-        <li>Купите BLE-адаптер ELM327 (для iPhone подходят только Bluetooth Low Energy).</li>
+        <li>Нужен BLE-адаптер OBD2, например Vgate vLinker MC+.</li>
         <li>Вставьте его в разъём OBD2 под рулём и включите зажигание.</li>
-        <li>Откройте отдельную версию этой страницы в браузере Bluefy: обычный Safari на iPhone Bluetooth в браузере не поддерживает.</li>
+        <li>На iPhone открывайте эту страницу в браузере Bluefy: Safari не умеет подключаться к Bluetooth.</li>
         <li>Нажмите «Подключить адаптер». Приложение само узнает, какие параметры отдаёт Altima.</li>
       </ol>
-      <p>Внутри окна Claude браузер блокирует Bluetooth, поэтому здесь работает только демо-режим.</p>
     </details>
     <div id="pidBox" style="margin-top:10px" hidden>
       <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Параметры, которые отдаёт машина</div>
@@ -285,7 +283,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.20 · в демо-режиме данные выдуманные, коды ошибок взяты с вашей Altima</footer>
+  <footer>Прототип v0.21</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1071,7 +1069,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICES });
     } catch (e) {
       var blocked = e && (e.name === "SecurityError" || /permissions policy|not allowed/i.test(String(e.message)));
-      showNotice(blocked ? "Внутри окна Claude браузер блокирует Bluetooth. Для настоящей машины нужна отдельная версия страницы в браузере Bluefy. Пока смотрите демо-режим." : "Адаптер не выбран.");
+      showNotice(blocked ? "Браузер блокирует Bluetooth на этой странице. Откройте kulibayev.github.io/bortovoy-monitor-web в браузере Bluefy." : "Адаптер не выбран.");
       setStatus("", "Не подключено"); return;
     }
     showNotice(null); setStatus("", "Подключаюсь…");
@@ -1385,7 +1383,6 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     link = null; endTrip(); prev = null;
     setStatus("", "Не подключено"); $("#btnStop").disabled = true; $("#btnDtc").disabled = true;
   }
-  $("#btnDemo").addEventListener("click", startDemo);
   $("#btnBle").addEventListener("click", connectBle);
   $("#btnStop").addEventListener("click", function () { if (NATIVE) userStop(); else stopAll(); });
   $("#btnEndTrip").addEventListener("click", endTrip);
@@ -1422,7 +1419,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     function per(days) { var from = Date.now() - days * 864e5, k = 0, f = 0; list.forEach(function (t) { if (t.start >= from) { k += t.dist; f += t.fuel; } }); return k ? days + " дн.: " + k.toFixed(1) + " км, " + f.toFixed(1) + " л" + (price() ? ", " + fmtSum(f * price()) : "") : ""; }
     var pr = [per(7), per(30)].filter(Boolean).join(" · ");
     $("#histSum").textContent = list.length ? (pr ? "За " + pr + ". " : "") + "Поездок: " + list.length + " · " + km.toFixed(1) + " км" + (km > 1 && fuel > 0 ? " · средний расход " + (fuel / km * 100).toFixed(1) + " л/100" : "") + (log.length ? " · ошибки читались " + fmtDate(log[0].t) + ": " + log[0].codes.length + " шт." : "")
-      : "Поездки появятся здесь после первой реальной поездки с адаптером. Демо-поездки не сохраняются.";
+      : "Поездки появятся здесь после первой реальной поездки с адаптером.";
     $("#histList").innerHTML = list.slice(0, 15).map(function (t, i) {
       var cons = t.dist > 0.3 && t.fuel > 0 ? (t.fuel / t.dist * 100).toFixed(1) + " л/100" : "";
       var extra = [cons, price() && t.fuel ? fmtSum(t.fuel * price()) : "", t.maxCvt != null ? "вариатор до " + t.maxCvt + " °C" : "", t.maxCool != null ? "ОЖ до " + t.maxCool + " °C" : "", t.minVolt != null ? "сеть от " + t.minVolt + " В" : "", (t.brake + t.accel) ? "резких манёвров: " + (t.brake + t.accel) : ""].filter(Boolean).join(" · ");
@@ -1788,7 +1785,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   if (NATIVE) $("#howTo").innerHTML = "<li>Вставьте адаптер в разъём OBD2 под рулём и включите зажигание.</li><li>Адаптер с обычным Bluetooth сначала сопрягите в настройках телефона (код обычно 1234). Адаптер BLE сопрягать не нужно.</li><li>Закройте Car Scanner: адаптер держит только одно подключение.</li><li>Нажмите «Подключить адаптер» и выберите его в списке.</li>";
   if (savedA && savedA.address && opts.auto) connectNativeTo(savedA);
   else {
-    startDemo();
+    setStatus("", "Не подключено"); showNotice("Включите зажигание и нажмите «Подключить адаптер».");
     if (savedA && savedA.address) {
       showNotice('Последний адаптер: <b>' + esc(savedA.name) + '</b><div class="pick"><button id="quickConn">Подключиться к ' + esc(savedA.name) + '<span>' + (savedA.type === "ble" ? "BLE" : "Bluetooth") + '</span></button></div>');
       $("#quickConn").onclick = function () { connectNativeTo(savedA); };
