@@ -248,6 +248,14 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     </details>
   </section>
 
+
+  <section class="card" id="slogCard">
+    <h2>Журнал для разбора</h2>
+    <div class="sub">Записывает весь обмен с адаптером. Включите зажигание, подключите адаптер, нажмите «Пройти проверку» (около 2 минут, машину не трогать), затем «Сохранить журнал» и пришлите файл в чат Claude.</div>
+    <div class="field"><button id="btnCheck">Пройти проверку</button><button class="ghost" id="btnSlogSave">Сохранить журнал</button><button class="ghost" id="btnSlogClear">Очистить</button></div>
+    <div class="sub" id="slogStep"></div>
+    <div class="sub" id="slogCount">Записей в журнале: 0</div>
+  </section>
   <section class="card" id="setCard">
     <h2>Настройки</h2>
     <label class="opt"><input type="checkbox" id="optAuto"><span>Подключаться автоматически<small>При запуске и после потери связи: приложение само найдёт адаптер, когда машина заведётся.</small></span></label>
@@ -297,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.31</footer>
+  <footer>Прототип v0.32</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -994,6 +1002,46 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       bgOn = true;
     } catch (e) { console.log("fgs: " + (e && e.message)); }
   }
+
+  /* ---------- Session log for remote analysis ---------- */
+  var slog = [];
+  function slogAdd(t) { var d = new Date(); slog.push(("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2) + "." + ("00" + d.getMilliseconds()).slice(-3) + " " + t); if (slog.length > 30000) slog.splice(0, 5000); var c = $("#slogCount"); if (c) c.textContent = "Записей в журнале: " + slog.length; }
+  function tapLink(L) {
+    if (L.__tapped) return; L.__tapped = true;
+    var orig = L.send;
+    L.send = function (cmd, t) {
+      var t0 = Date.now(); slogAdd("> " + cmd);
+      return orig.call(this, cmd, t).then(function (r) { slogAdd("< " + String(r).replace(/[\r\n]+/g, " | ").replace(/>\s*$/, "").trim() + "  [" + (Date.now() - t0) + " мс]"); return r; },
+        function (e) { slogAdd("! " + cmd + ": " + (e && e.message || e)); throw e; });
+    };
+  }
+  async function slogSave() {
+    var head = ["Бортовой монитор " + ($("footer").textContent || ""), "Машина: " + carName() + ", VIN " + (carVin() || "нет") + ", тип: " + carType(), "Протокол: " + (link && link.protocol || "—"), "Устройство: " + navigator.userAgent, ""];
+    var txt = head.concat(slog).join("\n"), name = "obd-log-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".txt";
+    var FS = window.capacitorFilesystem, SH = window.capacitorShare;
+    if (NATIVE && FS && SH) { try { var r = await FS.Filesystem.writeFile({ path: name, data: txt, directory: FS.Directory.Cache, encoding: FS.Encoding.UTF8 }); await SH.Share.share({ title: name, url: r.uri, dialogTitle: "Отправить журнал" }); return; } catch (e) {} }
+    try { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/plain" })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); showNotice("Журнал сохранён в загрузки: " + name); return; } catch (e) {}
+    try { await navigator.clipboard.writeText(txt); showNotice("Журнал скопирован, вставьте его в сообщение."); } catch (e) {}
+  }
+  async function autoCheck() {
+    if (!link) { showNotice("Сначала подключите адаптер и включите зажигание."); return; }
+    var b = $("#btnCheck"); b.disabled = true;
+    try {
+      slogAdd("=== ПРОВЕРКА: начало ===");
+      $("#slogStep").textContent = "Шаг 1 из 3: читаю ошибки…"; slogAdd("=== Ошибки OBD (03, 07, 0A) ===");
+      await readDtcReal();
+      $("#slogStep").textContent = "Шаг 2 из 3: ищу все блоки (около минуты)…"; slogAdd("=== Глубокое чтение: поиск блоков ===");
+      await deepScan(true);
+      $("#slogStep").textContent = "Шаг 3 из 3: записываю датчики 20 секунд…"; slogAdd("=== Датчики 20 с ===");
+      await new Promise(function (r) { setTimeout(r, 20000); });
+      slogAdd("=== ПРОВЕРКА: конец ===");
+      $("#slogStep").textContent = "Готово. Нажмите «Сохранить журнал» и пришлите файл в чат Claude.";
+    } catch (e) { slogAdd("! проверка: " + (e && e.message || e)); $("#slogStep").textContent = "Проверка прервалась: " + esc(String(e && e.message || e)) + ". Всё равно сохраните журнал."; }
+    b.disabled = false;
+  }
+  $("#btnCheck").addEventListener("click", autoCheck);
+  $("#btnSlogSave").addEventListener("click", slogSave);
+  $("#btnSlogClear").addEventListener("click", function () { slog = []; slogAdd("журнал очищен"); });
   function bgUpdate(text) { if (bgOn) bgStart(text); }
   function bgStop() {
     if (KA) KA.allowSleep().catch(function () {});
@@ -1008,7 +1056,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (!isRetry) showNotice("Подключаюсь к <b>" + esc(d.name) + "</b>. Зажигание должно быть включено.");
     bgStart(isRetry ? "Жду машину: " + d.name : "Подключаюсь к " + d.name);
     try {
-      var L = d.type === "ble" ? new BleLink() : new SerialLink(Serial); link = L;
+      var L = d.type === "ble" ? new BleLink() : new SerialLink(Serial); tapLink(L); link = L;
       L.onclose = function () { lost(d, my); };
       await L.open(d.address);
       bgStart("Подключено: " + d.name);
@@ -1104,7 +1152,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     }
     showNotice(null); setStatus("", "Подключаюсь…");
     try {
-      var L = new Link(); link = L; await L.open(dev);
+      var L = new Link(); tapLink(L); link = L; await L.open(dev);
       dev.addEventListener("gattserverdisconnected", function () { if (my === session) { setStatus("err", "Связь потеряна"); showNotice("Адаптер отключился. Нажмите «Подключить адаптер» ещё раз."); } });
       await runSession(L, my, dev.name);
     } catch (e) {
