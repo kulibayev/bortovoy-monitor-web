@@ -305,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.36</footer>
+  <footer>Прототип v0.37</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -948,7 +948,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     queueLink(L); resetCar();
     if (!NATIVE && navigator.wakeLock) { try { navigator.wakeLock.request("screen").catch(function () {}); } catch (e) {} }
     showNotice(null); setStatus("", "Подключаюсь…");
-    var steps = ["ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0"];
+    var steps = ["ATZ", "ATD", "ATE0", "ATL0", "ATS0", "ATH0", "ATCAF1", "ATAT1", "ATSH7DF", "ATCRA"];
+    slogAdd("=== Подключение: " + (name || "адаптер") + " ===");
     for (var i = 0; i < steps.length; i++) await L.send(steps[i], steps[i] === "ATZ" ? 5000 : 3000);
     await findProtocol(L);
     setStatus("live", "Подключено: " + (name || "адаптер")); $("#btnStop").disabled = false; $("#btnDtc").disabled = false; $("#btnDeep").disabled = false; $("#btnDeepFull").disabled = false;
