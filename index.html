@@ -251,6 +251,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   <section class="card" id="locCard" hidden>
     <div class="head-row"><h2 id="locTitle">Где искать</h2><button class="ghost" id="locClose" style="min-height:36px;padding:0 12px">Закрыть</button></div>
+    <div class="field" style="margin-top:0"><span>Схема:</span><select id="locModel" style="font:inherit;color:var(--text);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:0 10px;min-height:40px;max-width:100%"></select></div>
     <div id="locView" class="loc-view" aria-label="3D-схема моторного отсека"></div>
     <div class="loc-btns">
       <button id="lvPart" class="on">На деталь</button>
@@ -263,7 +264,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <div class="loc-text">
       <p><b>Где:</b> <span id="locWhere"></span></p>
       <p><b>Что проверить:</b> <span id="locCheck"></span></p>
-      <p class="note">Схема для Nissan Altima 2.5 (QR25DE) 2007–2012. Расположение примерное. Вращайте модель пальцем, приближайте двумя пальцами или кнопками + и −.</p>
+      <p class="note" id="locNote"></p>
     </div>
   </section>
 
@@ -283,7 +284,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.24</footer>
+  <footer>Прототип v0.25</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -544,7 +545,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function sevLabel(s) { return s === "crit" ? "срочно" : s === "warn" ? "внимание" : "инфо"; }
   function dtcRow(c) {
     var d = DTC[c] || ["Описание этого кода пока не добавлено в базу", "info", "Найдите код в справочнике кодов ошибок для вашей марки."];
-    var where = CODE_LOC[c] ? '<button class="where" data-code="' + c + '">Где искать</button>' : "";
+    var where = hasWhere(c) ? '<button class="where" data-code="' + c + '">Где искать</button>' : "";
     return '<li class="dtc-row"><div class="h"><span class="code">' + c + '</span><span class="sev ' + d[1] + '">' + sevLabel(d[1]) + '</span>' + where + '</div><div>' + d[0] + '</div><div class="t">' + d[2] + '</div></li>';
   }
   function renderDtcGroups(groups, demo) {
@@ -1154,9 +1155,252 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     P0507: "throttle", P0011: "cvtc", P0500: "vss", P0744: "tcc", P0740: "tcc", P0743: "tcc", P1574: "vss", P1564: "steer",
     P0442: "fuelcap", P0455: "fuelcap"
   };
-  var L3 = null;
-  function initLoc() {
-    if (L3) return L3;
+  function buildAltima(api) {
+    var root = api.root, parts = api.parts, mat = api.mat, reg = api.reg, box = api.box, cyl = api.cyl, tube = api.tube;
+      box(null, 9, 3.6, 0.12, 0x8a8a85, 0, 1.2, -2.3, 0.28);
+      box("block", 2.6, 1.9, 1.9, 0x3f8f78, 1.2, 0.95, 0);
+      box(null, 2.5, 0.7, 1.6, 0x5aa891, 1.2, 2.25, -0.05);
+      box(null, 2.4, 0.18, 1.4, 0x2d6b5a, 1.2, 2.68, -0.05);
+      box("block", 2.3, 0.32, 1.55, 0x2c5f50, 1.25, -0.16, 0.05);
+      box("block", 2.1, 0.06, 1.75, 0x2c5f50, 1.25, 0.02, 0.05);
+      [0.3, 0.85, 1.4, 1.95].forEach(function (x) { box("block", 0.08, 1.1, 0.06, 0x35806b, x, 0.6, 0.98); box("block", 0.08, 1.1, 0.06, 0x35806b, x, 0.6, -0.98); });
+      box("block", 0.14, 2.2, 1.75, 0x4f9e86, 2.56, 1.25, -0.05);
+      [-0.45, -0.05, 0.35].forEach(function (z) { box(null, 2.3, 0.05, 0.08, 0x245a4b, 1.2, 2.8, z); });
+      box(null, 0.42, 0.06, 0.5, 0xc9ccd1, 1.2, 2.81, -0.05);
+      cyl(null, 0.07, 0.12, 0xd9a32a, 2.2, 2.85, 0.75);
+      cyl(null, 0.12, 0.14, 0xd9a32a, 0.55, 2.86, 0.4);
+      box(null, 0.42, 0.32, 0.42, 0x1d2126, 2.75, 1.95, -0.55);
+      for (var i = 0; i < 4; i++) cyl("coils", 0.12, 0.25, 0x2a2f35, 2.0 - i * 0.53, 2.88, -0.05);
+      box("cvt", 1.9, 1.6, 1.7, 0x8f939a, -1.45, 0.85, 0.05);
+      cyl("bell", 0.85, 0.5, 0xaeb2b8, -0.25, 0.9, 0.02, "x");
+      cyl("cvt", 0.8, 0.18, 0x9a9ea5, -2.45, 0.9, 0.05, "x");
+      cyl("cvt", 0.45, 0.12, 0x868a91, -2.58, 0.9, 0.05, "x");
+      [-2.05, -1.55, -1.05].forEach(function (x) { box("cvt", 0.06, 1.35, 0.06, 0x9a9ea5, x, 0.85, 0.92); box("cvt", 0.06, 1.35, 0.06, 0x9a9ea5, x, 0.85, -0.82); });
+      box("cvt", 1.7, 0.08, 1.5, 0x6b7076, -1.45, 0.02, 0.05);
+      box(null, 0.36, 0.3, 0.36, 0x1d2126, -2.3, 1.82, -0.35);
+      tube([[-1.0, 1.2, 0.92], [-0.8, 1.5, 1.6], [-0.4, 1.6, 2.6]], 0.04, 0x2a2f35);
+      tube([[-1.2, 1.0, 0.92], [-0.95, 1.3, 1.65], [-0.55, 1.4, 2.6]], 0.04, 0x2a2f35);
+      tube([[-2.45, 0.3, 0.55], [-2.55, 0.3, 1.2], [-2.6, 0.3, 1.82]], 0.07, 0x5a5f66);
+      tube([[-0.7, 0.25, 0.6], [0.6, 0.15, 1.15], [2.0, 0.22, 1.6], [2.85, 0.3, 1.86]], 0.07, 0x5a5f66);
+      [[-2.5, 0.3, 0.75], [-2.6, 0.3, 1.65], [-0.5, 0.25, 0.7], [2.65, 0.29, 1.8]].forEach(function (q) { var b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), mat(0x1d2126)); b.position.set(q[0], q[1], q[2]); reg(null, b); });
+      var tc = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.2, 14, 40), mat(0xb08850)); tc.rotation.y = Math.PI / 2; tc.position.set(-0.25, 0.9, 0.02); reg(null, tc);
+      box(null, 1.5, 0.1, 1.35, 0x3a4048, -1.5, 0.0, 0.05);
+      box(null, 1.3, 0.28, 1.1, 0x7a8088, -1.5, 0.22, 0.05);
+      cyl("tcc", 0.07, 0.3, 0x6b7480, -1.15, 0.3, 0.55, "z");
+      box("tcc", 0.24, 0.13, 0.2, 0x1d2126, -1.0, 1.72, -0.3);
+      tube([[-1.0, 1.78, -0.3], [-0.85, 2.1, -0.6], [-0.6, 2.3, -1.0]], 0.025, 0x1d2126);
+      tube([[-1.0, 1.62, -0.3], [-1.05, 1.1, 0.1], [-1.15, 0.45, 0.4]], 0.018, 0x1d2126);
+      cyl(null, 0.26, 1.15, 0xc98a2a, -0.55, 1.15, -1.15, "x");
+      var sp = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 36), mat(0x9aa0a8)); sp.rotation.y = Math.PI / 2; sp.position.set(0.05, 0.55, -0.05); reg(null, sp);
+      for (var ti = 0; ti < 18; ti++) { var a = ti / 18 * Math.PI * 2; box(null, 0.06, 0.08, 0.08, 0x9aa0a8, 0.05, 0.55 + Math.sin(a) * 0.58, -0.05 + Math.cos(a) * 0.58); }
+      cyl(null, 0.12, 0.6, 0x5a5f66, 0.05, 0.55, -0.05, "x");
+      cyl("crank", 0.1, 0.5, 0x6b7480, 0.05, 0.42, -0.95, "z");
+      box(null, 0.34, 0.12, 0.05, 0x5a5f66, 0.05, 0.42, -1.2);
+      cyl(null, 0.04, 0.1, 0xc9ccd1, 0.17, 0.42, -1.25, "z");
+      box(null, 0.17, 0.15, 0.13, 0x1d2126, 0.05, 0.42, -1.3);
+      tube([[0.05, 0.5, -1.36], [0.0, 0.8, -1.5], [-0.25, 1.0, -1.6], [-0.7, 1.55, -1.75], [-1.2, 1.9, -1.8]], 0.028, 0x1d2126);
+      box("intake", 2.3, 0.42, 0.42, 0x6b7480, 1.2, 1.98, 1.62);
+      for (var ri = 0; ri < 4; ri++) { box("intake", 0.3, 0.24, 0.62, 0x7a8088, 2.0 - ri * 0.53, 2.0, 1.2); box("intake", 0.3, 0.5, 0.18, 0x7a8088, 2.0 - ri * 0.53, 1.78, 0.98); }
+      cyl("knock", 0.14, 0.12, 0x6b7480, 1.35, 1.0, 1.0, "z");
+      cyl(null, 0.05, 0.08, 0xc9ccd1, 1.35, 1.0, 1.08, "z");
+      tube([[1.49, 1.0, 1.02], [1.7, 1.1, 1.1], [1.9, 1.3, 1.12]], 0.025, 0x1d2126);
+      box(null, 0.2, 0.13, 0.1, 0x1d2126, 1.95, 1.33, 1.12);
+      tube([[2.05, 1.35, 1.14], [2.3, 1.55, 1.2], [2.5, 1.9, 1.0]], 0.03, 0x1d2126);
+      cyl("throttle", 0.28, 0.35, 0x9aa0a8, 0.0, 1.9, 1.3, "x");
+      box("airbox", 1.2, 0.55, 0.85, 0x2a2f35, -1.6, 2.05, 1.15);
+      cyl("maf", 0.2, 0.55, 0x6b7480, -0.7, 1.95, 1.3, "x");
+      box(null, 2.0, 0.35, 0.3, 0x7a5a48, 1.2, 1.95, -1.05);
+      cyl("af1", 0.08, 0.35, 0x6b7480, 1.2, 1.75, -1.3, "z");
+      cyl("cam", 0.1, 0.3, 0x6b7480, 0.0, 2.25, -0.95, "z");
+      cyl("cvtc", 0.12, 0.3, 0x6b7480, 2.35, 2.35, 0.55, "x");
+      cyl(null, 0.4, 0.1, 0x9aa0a8, 2.65, 0.35, 0.2, "x");
+      cyl(null, 0.28, 0.6, 0xb8bcc2, 2.25, 1.45, 1.3, "x");
+      cyl(null, 0.3, 0.1, 0x9aa0a8, 2.65, 1.45, 1.3, "x");
+      tube([[2.65, 1.78, 1.3], [2.65, 1.45, 1.62], [2.65, 0.9, 1.0], [2.65, 0.35, 0.62], [2.65, -0.08, 0.2], [2.65, 0.35, -0.22], [2.65, 0.8, 0.4], [2.65, 1.45, 0.98]], 0.035, 0x1d2126, true);
+      cyl(null, 0.22, 0.45, 0x3a4048, 2.9, 2.35, 1.65);
+      cyl(null, 0.24, 0.08, 0xd9a32a, 2.9, 2.62, 1.65);
+      tube([[2.9, 2.12, 1.65], [2.75, 1.9, 1.6], [2.4, 1.75, 1.45]], 0.06, 0x1d2126);
+      tube([[2.1, 1.35, 1.58], [2.25, 1.1, 1.78], [2.45, 0.75, 1.82], [2.6, 0.2, 1.6], [2.75, -0.25, 0.6], [2.4, -0.38, -1.3], [1.2, -0.38, -1.9]], 0.05, 0x9aa0a8);
+      cyl("pspress", 0.1, 0.32, 0x6b7480, 2.35, 0.93, 1.8, "z");
+      box(null, 0.16, 0.12, 0.14, 0x1d2126, 2.35, 0.93, 2.02);
+      tube([[2.35, 0.93, 2.09], [2.5, 1.2, 2.15], [2.7, 1.7, 2.0], [2.6, 2.1, 1.2]], 0.025, 0x1d2126);
+      cyl(null, 0.12, 4.6, 0x8f939a, 0.5, -0.38, -1.95, "x");
+      cyl("cat", 0.32, 1.0, 0x7a5a48, 1.4, -0.25, -1.75, "z");
+      cyl(null, 0.1, 1.2, 0x5a5f66, 1.4, -0.25, -2.85, "z");
+      cyl("o2r", 0.07, 0.3, 0x6b7480, 1.4, -0.05, -2.45, "x");
+      [[-2.62, 1], [2.92, -1]].forEach(function (q) {
+        cyl(null, 0.48, 0.06, 0x8a6f5a, q[0], 0.3, 1.9, "x");
+        cyl(null, 0.18, 0.25, 0x5a5f66, q[0] + 0.15 * q[1], 0.3, 1.9, "x");
+        cyl("vss", 0.06, 0.22, 0x6b7480, q[0] + 0.2 * q[1], 0.62, 1.68);
+        tube([[q[0] + 0.2 * q[1], 0.75, 1.68], [q[0] + 0.35 * q[1], 1.1, 1.5], [q[0] + 0.5 * q[1], 1.6, 1.2]], 0.022, 0x1d2126);
+      });
+      cyl("vss", 0.08, 0.26, 0x6b7480, -2.0, 0.35, 0.98, "z");
+      box("vss", 0.8, 0.3, 0.1, 0x1d2126, -1.5, 2.62, -2.85);
+      var sigLines = [];
+      function sig(pts, c) { var m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); })), 60, 0.035, 6), new THREE.MeshBasicMaterial({ color: c })); m.visible = false; root.add(m); sigLines.push(m); }
+      sig([[-2.82, 0.75, 1.68], [-2.7, 1.7, 0.9], [-2.2, 2.6, -1.4], [-1.6, 2.62, -2.75]], 0x4cc2ff);
+      sig([[3.12, 0.75, 1.68], [3.0, 1.9, 0.9], [1.4, 3.0, -1.6], [-1.3, 2.68, -2.75]], 0x4cc2ff);
+      sig([[-1.5, 2.8, -2.8], [-1.2, 3.3, -2.2], [-0.6, 3.4, -1.6]], 0x4cc2ff);
+      sig([[-2.0, 0.35, 1.12], [-2.5, 1.0, 0.6], [-2.2, 2.8, -0.6], [-0.75, 3.4, -1.55]], 0xffb02e);
+      tube([[-2.0, 0.35, 1.12], [-2.15, 0.7, 1.25], [-2.1, 1.4, 1.1]], 0.022, 0x1d2126);
+      box(null, 4.6, 0.35, 0.5, 0x3a4048, -0.6, 2.0, -2.75, 0.55);
+      var wg = new THREE.Group(); wg.position.set(-1.5, 2.15, -3.3); wg.rotation.x = 0.3; root.add(wg);
+      function wadd(k, m) { if (k) { m.userData.base = m.material.color.getHex(); (parts[k] = parts[k] || []).push(m); } wg.add(m); return m; }
+      function wbox(k, w, h, d, c, x, y, z) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); return wadd(k, m); }
+      wadd(null, new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.065, 12, 48), mat(0x2a2f35)));
+      var hub = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.12, 32), mat(0x2a2f35)); hub.rotation.x = Math.PI / 2; wadd("airbag", hub);
+      wbox("airbag", 0.34, 0.28, 0.05, 0x4a5058, 0, 0.01, -0.08);
+      [0.07, 0.11, 0.15].forEach(function (rr) { var t = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.012, 6, 30), mat(0xd9a32a)); t.position.z = 0.0; wadd(null, t); });
+      wbox(null, 0.08, 0.05, 0.04, 0x1d2126, 0.0, -0.17, 0.0);
+      wbox(null, 0.36, 0.09, 0.05, 0x2a2f35, -0.36, -0.02, 0); wbox(null, 0.36, 0.09, 0.05, 0x2a2f35, 0.36, -0.02, 0); wbox(null, 0.09, 0.34, 0.05, 0x2a2f35, 0, -0.37, 0);
+      wbox(null, 0.25, 0.21, 0.02, 0xc9ccd1, 0.35, -0.008, -0.035);
+      [[0.3, 0.045], [0.4, 0.045], [0.3, -0.06], [0.4, -0.06]].forEach(function (q) { wbox("steer", 0.088, 0.072, 0.035, 0xaeb2b8, q[0], q[1], -0.055); });
+      var cw = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.3, -0.02, 0.0), new THREE.Vector3(0.22, -0.06, 0.03), new THREE.Vector3(0.14, -0.08, 0.02)]), 20, 0.012, 6), mat(0x1d2126)); wadd(null, cw);
+      [[-0.3, 0.045], [-0.4, 0.045], [-0.35, -0.06]].forEach(function (q) { wbox(null, 0.075, 0.06, 0.035, 0x6b7480, q[0], q[1], -0.045); });
+      var cs = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 32), mat(0xc98a2a)); cs.rotation.x = Math.PI / 2; cs.position.z = 0.09; wadd(null, cs);
+      var col = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.7, 16), mat(0x22262b)); col.rotation.x = Math.PI / 2; col.position.z = 0.45; wadd(null, col);
+      [[-3.0, 1.9], [3.3, 1.9]].forEach(function (q) { var t = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.5, 24), mat(0x22262b, 0.18)); t.rotation.z = Math.PI / 2; t.position.set(q[0], 0.3, q[1]); t.material.depthWrite = false; root.add(t); });
+    return { sig: sigLines };
+  }
+  var ALT_ANCHORS = [
+      { t: "Двигатель", p: [1.9, 0.6, 0.98] }, { t: "Вариатор", p: [-1.45, 1.75, 0.5] },
+      { t: "Стартер", p: [-0.85, 1.55, -1.3] }, { t: "Щит салона", p: [3.2, 2.6, -2.3] },
+      { t: "Перед машины", p: [0.2, -0.2, 2.6] }, { t: "Руль", p: [-1.5, 2.9, -3.3] }
+  ];
+  var ALT_CTX = {
+      pspress: [{ t: "Насос ГУР", p: [2.2, 1.85, 1.35] }, { t: "Бачок ГУР", p: [2.9, 2.95, 1.65] }, { t: "Трубка высокого давления", p: [2.85, -0.15, 1.15] }, { t: "Ремень", p: [2.75, 0.85, 0.15] }, { t: "Рулевая рейка", p: [0.3, -0.75, -1.95] }, { t: "Разъём", p: [2.7, 1.25, 2.35] }],
+      vss: [{ t: "ABS, левое колесо", p: [-2.75, -0.5, 1.9], hot: true }, { t: "ABS, правое колесо", p: [3.05, 1.35, 2.1], hot: true }, { t: "Датчик вариатора", p: [-1.6, 1.15, 1.2], hot: true }, { t: "Приборка", p: [-2.2, 3.1, -2.85], hot: true }, { t: "ЭБУ сравнивает", p: [-0.4, 4.1, -1.6] }, { t: "Сигнал 2: вариатор", p: [-2.75, 2.2, 0.0] }],
+      tcc: [{ t: "Клапан блокировки (внутри)", p: [-1.0, -0.3, 0.95], hot: true }, { t: "Разъём вариатора", p: [-1.0, 2.4, -0.3], hot: true }, { t: "Гидротрансформатор", p: [0.3, 1.45, 0.95] }, { t: "Гидроблок", p: [-2.25, 0.5, 1.0] }, { t: "Поддон", p: [-2.3, -0.2, 0.7] }],
+      knock: [{ t: "Впускной коллектор (снимают)", p: [1.2, 2.55, 1.65] }, { t: "Разъём и жгут датчика", p: [2.35, 1.2, 1.4] } ],
+      crank: [{ t: "Стартер (ориентир)", p: [-0.75, 1.62, -1.25] }, { t: "Разъём и провод", p: [0.75, 0.25, -1.45] }, { t: "Сигнальный диск (внутри)", p: [0.6, 1.3, -0.8] }],
+      steer: [{ t: "MAIN · RES/+ · SET/− · CANCEL", p: [-1.12, 2.43, -3.42] }, { t: "Кнопки магнитолы", p: [-1.92, 2.0, -3.42] }, { t: "Подушка (прозрачная)", p: [-1.5, 2.62, -3.42] }, { t: "Шлейф руля (спираль)", p: [-1.5, 1.55, -3.25] }]
+  };
+  /* ---------- Chevrolet / Ravon 1.5 B15D2 (Cobalt, Gentra, Nexia R3) ---------- */
+  function buildB15(api) {
+    var root = api.root, mat = api.mat, reg = api.reg, box = api.box, cyl = api.cyl, tube = api.tube;
+    box(null, 9, 3.6, 0.12, 0x8a8a85, 0, 1.2, -2.3, 0.28);
+    box("block", 2.4, 1.8, 1.7, 0x4a6f8f, 1.2, 0.9, 0);
+    box("block", 2.2, 0.3, 1.5, 0x3a5a75, 1.2, -0.15, 0.0);
+    box(null, 2.35, 0.65, 1.5, 0x5b84a6, 1.2, 2.12, 0.0);
+    box(null, 2.25, 0.2, 1.25, 0x2f4a61, 1.2, 2.55, 0.0);
+    box(null, 0.14, 2.1, 1.6, 0x5b84a6, 2.47, 1.2, 0.0);
+    cyl(null, 0.12, 0.14, 0xd9a32a, 0.6, 2.72, 0.3);
+    for (var i = 0; i < 4; i++) cyl("coils", 0.11, 0.3, 0x2a2f35, 2.0 - i * 0.55, 2.78, 0.0);
+    box("trans", 1.8, 1.55, 1.6, 0x8f939a, -1.4, 0.85, 0.0);
+    cyl("bell", 0.82, 0.5, 0xaeb2b8, -0.25, 0.85, 0.0, "x");
+    cyl("trans", 0.75, 0.16, 0x9a9ea5, -2.35, 0.85, 0.0, "x");
+    box("exh", 2.0, 0.35, 0.3, 0x7a5a48, 1.2, 1.85, 0.95);
+    for (var e = 0; e < 4; e++) box("exh", 0.22, 0.22, 0.25, 0x7a5a48, 2.0 - e * 0.55, 1.95, 0.8);
+    cyl("cat", 0.3, 0.9, 0x8a6a55, 1.3, 1.25, 1.3);
+    cyl("o2f", 0.07, 0.32, 0x6b7480, 1.3, 1.8, 1.55, "z");
+    box(null, 0.16, 0.12, 0.12, 0x1d2126, 1.3, 1.8, 1.78);
+    tube([[1.3, 1.8, 1.84], [1.5, 2.2, 1.7], [1.9, 2.5, 1.2]], 0.022, 0x1d2126);
+    tube([[1.3, 0.8, 1.3], [1.25, 0.1, 1.2], [1.15, -0.32, 0.7], [1.05, -0.38, -0.6], [1.0, -0.38, -2.6]], 0.11, 0x8f939a);
+    cyl("o2r", 0.07, 0.3, 0x6b7480, 1.12, -0.12, 0.35, "x");
+    tube([[1.27, -0.12, 0.35], [1.55, 0.2, 0.3], [1.7, 0.8, 0.4]], 0.02, 0x1d2126);
+    cyl("filter", 0.2, 0.32, 0xc9a227, 0.55, 0.75, 1.0, "z");
+    cyl("crank", 0.09, 0.4, 0x6b7480, 0.18, 0.35, 0.98, "z");
+    box(null, 0.16, 0.13, 0.12, 0x1d2126, 0.18, 0.35, 1.22);
+    tube([[0.18, 0.35, 1.28], [0.35, 0.6, 1.45], [0.2, 1.3, 1.5], [-0.3, 1.9, 1.2]], 0.024, 0x1d2126);
+    cyl("ect", 0.08, 0.25, 0x6b7480, 0.15, 2.05, 0.82, "z");
+    box(null, 0.35, 0.3, 0.3, 0x5a5f66, 0.15, 2.05, 0.6);
+    tube([[0.15, 2.05, 0.6], [-0.2, 1.8, 1.4], [-0.2, 1.2, 2.2]], 0.06, 0x1d2126);
+    box("egr", 0.3, 0.3, 0.25, 0x6b7480, 1.75, 2.3, 0.85);
+    box("intake", 2.1, 0.4, 0.4, 0x7a8088, 1.2, 1.95, -1.3);
+    for (var r = 0; r < 4; r++) box("intake", 0.28, 0.3, 0.5, 0x7a8088, 2.0 - r * 0.55, 1.9, -0.95);
+    box("map", 0.22, 0.12, 0.18, 0x1d2126, 1.45, 2.22, -1.3);
+    cyl("throttle", 0.25, 0.3, 0x9aa0a8, -0.05, 1.95, -1.3, "x");
+    tube([[-0.25, 1.95, -1.3], [-0.9, 2.05, -1.0], [-1.4, 2.1, 0.0], [-1.5, 2.1, 0.5]], 0.17, 0x2a2f35);
+    box("airbox", 1.1, 0.5, 0.9, 0x2a2f35, -1.55, 2.15, 0.85);
+    cyl("knock", 0.13, 0.12, 0x6b7480, 1.25, 1.0, -0.9, "z");
+    tube([[1.25, 1.0, -1.0], [1.5, 1.2, -1.1], [1.9, 1.5, -1.25]], 0.022, 0x1d2126);
+    cyl("cam", 0.09, 0.3, 0x6b7480, 0.2, 2.25, -0.85, "z");
+    for (var j = 0; j < 4; j++) cyl("inj", 0.06, 0.28, 0x3a4048, 2.0 - j * 0.55, 2.05, -0.78, "z");
+    cyl(null, 0.06, 2.0, 0x9aa0a8, 1.2, 2.15, -0.72, "x");
+    box("evap", 0.2, 0.15, 0.2, 0x1d2126, 2.15, 2.25, -1.45);
+    cyl(null, 0.2, 0.9, 0x5a5f66, -0.6, 1.0, -1.1, "x");
+    cyl(null, 0.3, 0.35, 0xb8bcc2, 2.15, 1.45, -1.1, "x");
+    cyl(null, 0.28, 0.5, 0xb8bcc2, 2.1, 1.2, 1.15, "x");
+    cyl(null, 0.25, 0.4, 0xb8bcc2, 2.15, 0.45, 1.05, "x");
+    box(null, 0.8, 0.6, 0.6, 0x1d2126, -1.9, 2.15, -0.9);
+    [[-3.0, 1.9], [3.3, 1.9]].forEach(function (q) { var t = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.5, 24), mat(0x22262b, 0.18)); t.rotation.z = Math.PI / 2; t.position.set(q[0], 0.3, q[1]); t.material.depthWrite = false; root.add(t); });
+    return {};
+  }
+  var MODELS = [
+    { id: "altima", name: "Nissan Altima 2.5 (QR25DE) 2007–2012", vin: /^1N4A[LB]/, LOC: LOC, CODE: CODE_LOC, build: buildAltima,
+      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss" },
+    { id: "b15d2", name: "Chevrolet Cobalt / Gentra / Nexia R3 1.5 (B15D2)", vin: null, build: buildB15,
+      LOC: {
+        crank: { n: "Датчик коленвала", w: "Спереди двигателя (со стороны радиатора), внизу у коробки: прямо под масляным фильтром. Подлезать удобнее снизу.", c: "Разъём и провод: при замене масла их часто заливает. Чистоту датчика, болт крепления, сигнальный венец.", v: [-0.4, 0.15, 6.5] },
+        cam: { n: "Датчик распредвала", w: "Сзади на головке блока (со стороны салона), ближе к коробке, под впускным коллектором.", c: "Разъём, масло в разъёме, натяжение цепи ГРМ (P0016).", v: [2.7, 0.6, 5.5] },
+        knock: { n: "Датчик детонации", xray: ["intake"], w: "Сзади на блоке цилиндров, посередине, под впускным коллектором.", c: "Затяжку датчика, разъём, провод.", v: [2.9, 0.3, 5.5] },
+        coils: { n: "Катушки зажигания и свечи", w: "Сверху двигателя, четыре катушки в ряд.", c: "Разъёмы катушек, трещины, масло в колодцах, зазор и износ свечей.", v: [0.3, 1.15, 7] },
+        inj: { n: "Форсунки", xray: ["intake"], w: "Сзади двигателя, на топливной рампе под впускным коллектором.", c: "Разъёмы форсунок, сопротивление обмотки, утечки топлива.", v: [2.9, 0.5, 6] },
+        o2f: { n: "Датчик кислорода 1 (до катализатора)", w: "Спереди двигателя, на выпускном коллекторе у катализатора. Виден сверху, если заглянуть перед мотором.", c: "Разъём, провод у горячего коллектора, подсос воздуха в выпуске.", v: [-0.3, 0.6, 5.5] },
+        o2r: { n: "Датчик кислорода 2 (после катализатора)", w: "Под машиной, на приёмной трубе сразу за катализатором.", c: "Разъём, провод, прогар трубы.", v: [0.4, -0.5, 6] },
+        cat: { n: "Катализатор", w: "Спереди двигателя, сразу за выпускным коллектором (стоит на моторе).", c: "Оба датчика кислорода, пропуски зажигания, прогары.", v: [-0.3, 0.4, 6] },
+        map: { n: "Датчик давления и температуры воздуха (MAP)", w: "Сзади двигателя, сверху на впускном коллекторе.", c: "Разъём, трещины коллектора и шлангов (подсос воздуха даёт P0171).", v: [2.8, 0.9, 6] },
+        throttle: { n: "Дроссельный узел", w: "Сзади двигателя, со стороны коробки: где воздуховод от фильтра входит во впускной коллектор.", c: "Нагар, разъём, подсос воздуха после дросселя.", v: [2.6, 0.7, 6] },
+        ect: { n: "Датчик температуры охлаждающей жидкости и термостат", w: "Спереди двигателя, слева у коробки: на корпусе термостата у головки блока.", c: "Уровень антифриза, разъём, работу термостата.", v: [-0.6, 0.7, 5.5] },
+        egr: { n: "Клапан рециркуляции (EGR)", w: "Спереди на головке блока, над выпускным коллектором.", c: "Нагар в клапане и трубке, разъём.", v: [-0.2, 0.8, 5.5] },
+        evap: { n: "Клапан продувки адсорбера", w: "Сзади двигателя, на впускном коллекторе со стороны ремня.", c: "Разъём, шланги, щелчки клапана при работе.", v: [3.1, 0.7, 6] },
+        trans: { n: "Коробка передач", w: "Слева от двигателя (со стороны водителя). Разъёмы и датчики на корпусе коробки.", c: "Уровень и состояние масла, разъёмы коробки, ошибки блока коробки.", v: [-1.2, 0.4, 7] }
+      },
+      CODE: { P0335: "crank", P0336: "crank", P0337: "crank", P0338: "crank", P0315: "crank", P0340: "cam", P0341: "cam", P0342: "cam", P0343: "cam", P0016: "cam",
+        P0325: "knock", P0327: "knock", P0328: "knock", P0300: "coils", P0301: "coils", P0302: "coils", P0303: "coils", P0304: "coils", P0351: "coils", P0352: "coils", P0353: "coils", P0354: "coils",
+        P0201: "inj", P0202: "inj", P0203: "inj", P0204: "inj", P0130: "o2f", P0131: "o2f", P0132: "o2f", P0133: "o2f", P0134: "o2f", P0135: "o2f",
+        P0136: "o2r", P0137: "o2r", P0138: "o2r", P0140: "o2r", P0141: "o2r", P0420: "cat", P0105: "map", P0106: "map", P0107: "map", P0108: "map", P0112: "map", P0113: "map", P0171: "map", P0172: "map",
+        P0121: "throttle", P0122: "throttle", P0123: "throttle", P0506: "throttle", P0507: "throttle", P2101: "throttle", P2135: "throttle",
+        P0115: "ect", P0116: "ect", P0117: "ect", P0118: "ect", P0128: "ect", P0401: "egr", P0403: "egr", P0404: "egr", P0405: "egr", P0443: "evap", P0458: "evap", P0459: "evap",
+        P0700: "trans", P0715: "trans", P0716: "trans", P0717: "trans", P0740: "trans", P0741: "trans", P0500: "trans" },
+      anchors: [{ t: "Двигатель", p: [2.0, 0.6, 0.9] }, { t: "Коробка", p: [-1.4, 1.75, 0.4] }, { t: "Выпуск (перед)", p: [2.3, 1.85, 1.1] }, { t: "Впуск (сзади)", p: [2.3, 2.2, -1.35] }, { t: "Щит салона", p: [3.2, 2.6, -2.3] }, { t: "Перед машины", p: [0.2, -0.2, 2.6] }],
+      ctx: { crank: [{ t: "Масляный фильтр (ориентир)", p: [0.6, 1.05, 1.25] }, { t: "Разъём и провод", p: [0.35, 0.15, 1.5] }],
+        knock: [{ t: "Впускной коллектор (мешает)", p: [1.2, 2.45, -1.4] }], o2r: [{ t: "Катализатор", p: [1.3, 1.25, 1.75] }] },
+      note: "Схема двигателя B15D2 1.5 (Cobalt, Gentra, Nexia R3 / Ravon). Расположение примерное." }
+  ];
+  MODELS[0].note = "Схема для Nissan Altima 2.5 (QR25DE) 2007–2012. Расположение примерное.";
+  var GEN = {
+    crank: ["Датчик коленвала", "Внизу двигателя у маховика или у шкива коленвала. Ищите датчик с одним болтом и разъёмом рядом со стыком мотора и коробки.", "Разъём, провод, масло на датчике, сигнальный венец."],
+    cam: ["Датчик распредвала", "На головке блока, обычно у торца со стороны привода ГРМ или сзади головки.", "Разъём, масло в разъёме, натяжение цепи или ремня ГРМ."],
+    knock: ["Датчик детонации", "На блоке цилиндров между 2 и 3 цилиндрами, часто под впускным коллектором.", "Затяжку датчика, разъём, провод."],
+    coils: ["Катушки зажигания и свечи", "Сверху двигателя, по одной на цилиндр или модулем.", "Разъёмы, трещины катушек, масло в колодцах, свечи."],
+    inj: ["Форсунки", "На топливной рампе у впускного коллектора.", "Разъёмы, сопротивление обмоток, утечки топлива."],
+    o2f: ["Датчик кислорода 1", "На выпускном коллекторе или сразу за ним, до катализатора.", "Разъём, провод, подсос воздуха в выпуске."],
+    o2r: ["Датчик кислорода 2", "Под машиной, на трубе сразу за катализатором.", "Разъём, провод, прогар трубы."],
+    cat: ["Катализатор", "На выпускном тракте у двигателя или под днищем.", "Оба датчика кислорода, пропуски зажигания."],
+    maf: ["Датчик расхода воздуха", "На воздуховоде сразу после корпуса воздушного фильтра.", "Разъём, загрязнение датчика, подсос воздуха."],
+    map: ["Датчик давления во впуске", "На впускном коллекторе или рядом с ним.", "Разъём, трещины коллектора и вакуумных шлангов."],
+    throttle: ["Дроссельный узел", "Там, где воздуховод от фильтра входит во впускной коллектор.", "Нагар, разъём, подсос воздуха."],
+    ect: ["Датчик температуры охлаждающей жидкости", "В корпусе термостата или на головке блока у выхода антифриза.", "Уровень антифриза, разъём, термостат."],
+    egr: ["Клапан EGR", "На головке блока или впускном коллекторе, соединён трубкой с выпуском.", "Нагар, разъём."],
+    evap: ["Система улавливания паров топлива", "Клапан продувки у впускного коллектора, адсорбер и шланги у бака.", "Крышку бака, шланги, клапан продувки."],
+    trans: ["Коробка передач", "Сбоку от двигателя, разъёмы и датчики на корпусе коробки.", "Уровень и состояние масла, разъёмы, ошибки блока коробки."],
+    vss: ["Датчики скорости", "Датчики ABS у колёс и датчик скорости на коробке.", "Разъёмы, провода у колёс, ошибки ABS."]
+  };
+  function genKey(code) {
+    var n = parseInt(code.slice(1), 10); if (code.charAt(0) !== "P" || isNaN(n)) return null;
+    if (n >= 335 && n <= 339 || n === 315) return "crank"; if (n >= 340 && n <= 349 || n >= 365 && n <= 369 || n >= 10 && n <= 25) return "cam";
+    if (n >= 325 && n <= 334) return "knock"; if (n >= 300 && n <= 312 || n >= 351 && n <= 362) return "coils"; if (n >= 201 && n <= 212) return "inj";
+    if (n >= 130 && n <= 135 || n >= 150 && n <= 155) return "o2f"; if (n >= 136 && n <= 141 || n >= 156 && n <= 161) return "o2r"; if (n >= 420 && n <= 439) return "cat";
+    if (n >= 100 && n <= 104) return "maf"; if (n >= 105 && n <= 114 || n === 171 || n === 172 || n === 174 || n === 175) return "map";
+    if (n >= 120 && n <= 124 || n >= 220 && n <= 229 || n >= 505 && n <= 507 || n >= 2100 && n <= 2139) return "throttle";
+    if (n >= 115 && n <= 119 || n === 125 || n === 128) return "ect"; if (n >= 400 && n <= 409) return "egr"; if (n >= 440 && n <= 459) return "evap";
+    if (n >= 500 && n <= 503) return "vss"; if (n >= 700 && n <= 799) return "trans"; return null;
+  }
+  function schemeFor() {
+    var v = carVin(), map = lsGet("obdScheme", {}), id = v ? map[v] : map._;
+    if (id === "none") return null;
+    if (id) { for (var i = 0; i < MODELS.length; i++) if (MODELS[i].id === id) return MODELS[i]; }
+    for (var j = 0; j < MODELS.length; j++) if (MODELS[j].vin && v && MODELS[j].vin.test(v)) return MODELS[j];
+    return null;
+  }
+  function hasWhere(code) { var M = schemeFor(); return !!((M && M.CODE[code]) || genKey(code)); }
+  var L3s = {}, L3cur = null;
+  function initLoc(M) {
+    if (L3s[M.id]) { var hv = $("#locView"); Array.prototype.forEach.call(hv.children, function (n) { n.style.display = n.dataset.m === M.id ? "" : "none"; }); L3cur = M.id; return L3s[M.id]; }
+    if (!window.THREE) return null;
+    var hv0 = $("#locView"); Array.prototype.forEach.call(hv0.children, function (n) { if (n.dataset.m) n.style.display = "none"; });
+    L3cur = M.id;
     if (!window.THREE) return null;
     var host = $("#locView"), W = host.clientWidth, H = host.clientHeight;
     var r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -1169,125 +1413,13 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     function reg(k, m) { if (k) { m.userData.base = m.material.color.getHex(); (parts[k] = parts[k] || []).push(m); } root.add(m); return m; }
     function box(k, w, h, d, c, x, y, z, o) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, o)); m.position.set(x, y, z); return reg(k, m); }
     function cyl(k, rad, len, c, x, y, z, ax) { var m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 24), mat(c)); if (ax === "x") m.rotation.z = Math.PI / 2; if (ax === "z") m.rotation.x = Math.PI / 2; m.position.set(x, y, z); return reg(k, m); }
-    box(null, 9, 3.6, 0.12, 0x8a8a85, 0, 1.2, -2.3, 0.28);
-    box("block", 2.6, 1.9, 1.9, 0x3f8f78, 1.2, 0.95, 0);
-    box(null, 2.5, 0.7, 1.6, 0x5aa891, 1.2, 2.25, -0.05);
-    box(null, 2.4, 0.18, 1.4, 0x2d6b5a, 1.2, 2.68, -0.05);
-    box("block", 2.3, 0.32, 1.55, 0x2c5f50, 1.25, -0.16, 0.05);
-    box("block", 2.1, 0.06, 1.75, 0x2c5f50, 1.25, 0.02, 0.05);
-    [0.3, 0.85, 1.4, 1.95].forEach(function (x) { box("block", 0.08, 1.1, 0.06, 0x35806b, x, 0.6, 0.98); box("block", 0.08, 1.1, 0.06, 0x35806b, x, 0.6, -0.98); });
-    box("block", 0.14, 2.2, 1.75, 0x4f9e86, 2.56, 1.25, -0.05);
-    [-0.45, -0.05, 0.35].forEach(function (z) { box(null, 2.3, 0.05, 0.08, 0x245a4b, 1.2, 2.8, z); });
-    box(null, 0.42, 0.06, 0.5, 0xc9ccd1, 1.2, 2.81, -0.05);
-    cyl(null, 0.07, 0.12, 0xd9a32a, 2.2, 2.85, 0.75);
-    cyl(null, 0.12, 0.14, 0xd9a32a, 0.55, 2.86, 0.4);
-    box(null, 0.42, 0.32, 0.42, 0x1d2126, 2.75, 1.95, -0.55);
-    for (var i = 0; i < 4; i++) cyl("coils", 0.12, 0.25, 0x2a2f35, 2.0 - i * 0.53, 2.88, -0.05);
-    box("cvt", 1.9, 1.6, 1.7, 0x8f939a, -1.45, 0.85, 0.05);
-    cyl("bell", 0.85, 0.5, 0xaeb2b8, -0.25, 0.9, 0.02, "x");
-    cyl("cvt", 0.8, 0.18, 0x9a9ea5, -2.45, 0.9, 0.05, "x");
-    cyl("cvt", 0.45, 0.12, 0x868a91, -2.58, 0.9, 0.05, "x");
-    [-2.05, -1.55, -1.05].forEach(function (x) { box("cvt", 0.06, 1.35, 0.06, 0x9a9ea5, x, 0.85, 0.92); box("cvt", 0.06, 1.35, 0.06, 0x9a9ea5, x, 0.85, -0.82); });
-    box("cvt", 1.7, 0.08, 1.5, 0x6b7076, -1.45, 0.02, 0.05);
-    box(null, 0.36, 0.3, 0.36, 0x1d2126, -2.3, 1.82, -0.35);
-    tube([[-1.0, 1.2, 0.92], [-0.8, 1.5, 1.6], [-0.4, 1.6, 2.6]], 0.04, 0x2a2f35);
-    tube([[-1.2, 1.0, 0.92], [-0.95, 1.3, 1.65], [-0.55, 1.4, 2.6]], 0.04, 0x2a2f35);
-    tube([[-2.45, 0.3, 0.55], [-2.55, 0.3, 1.2], [-2.6, 0.3, 1.82]], 0.07, 0x5a5f66);
-    tube([[-0.7, 0.25, 0.6], [0.6, 0.15, 1.15], [2.0, 0.22, 1.6], [2.85, 0.3, 1.86]], 0.07, 0x5a5f66);
-    [[-2.5, 0.3, 0.75], [-2.6, 0.3, 1.65], [-0.5, 0.25, 0.7], [2.65, 0.29, 1.8]].forEach(function (q) { var b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), mat(0x1d2126)); b.position.set(q[0], q[1], q[2]); reg(null, b); });
-    var tc = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.2, 14, 40), mat(0xb08850)); tc.rotation.y = Math.PI / 2; tc.position.set(-0.25, 0.9, 0.02); reg(null, tc);
-    box(null, 1.5, 0.1, 1.35, 0x3a4048, -1.5, 0.0, 0.05);
-    box(null, 1.3, 0.28, 1.1, 0x7a8088, -1.5, 0.22, 0.05);
-    cyl("tcc", 0.07, 0.3, 0x6b7480, -1.15, 0.3, 0.55, "z");
-    box("tcc", 0.24, 0.13, 0.2, 0x1d2126, -1.0, 1.72, -0.3);
-    tube([[-1.0, 1.78, -0.3], [-0.85, 2.1, -0.6], [-0.6, 2.3, -1.0]], 0.025, 0x1d2126);
-    tube([[-1.0, 1.62, -0.3], [-1.05, 1.1, 0.1], [-1.15, 0.45, 0.4]], 0.018, 0x1d2126);
-    cyl(null, 0.26, 1.15, 0xc98a2a, -0.55, 1.15, -1.15, "x");
-    var sp = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 36), mat(0x9aa0a8)); sp.rotation.y = Math.PI / 2; sp.position.set(0.05, 0.55, -0.05); reg(null, sp);
-    for (var ti = 0; ti < 18; ti++) { var a = ti / 18 * Math.PI * 2; box(null, 0.06, 0.08, 0.08, 0x9aa0a8, 0.05, 0.55 + Math.sin(a) * 0.58, -0.05 + Math.cos(a) * 0.58); }
-    cyl(null, 0.12, 0.6, 0x5a5f66, 0.05, 0.55, -0.05, "x");
-    cyl("crank", 0.1, 0.5, 0x6b7480, 0.05, 0.42, -0.95, "z");
-    box(null, 0.34, 0.12, 0.05, 0x5a5f66, 0.05, 0.42, -1.2);
-    cyl(null, 0.04, 0.1, 0xc9ccd1, 0.17, 0.42, -1.25, "z");
-    box(null, 0.17, 0.15, 0.13, 0x1d2126, 0.05, 0.42, -1.3);
-    tube([[0.05, 0.5, -1.36], [0.0, 0.8, -1.5], [-0.25, 1.0, -1.6], [-0.7, 1.55, -1.75], [-1.2, 1.9, -1.8]], 0.028, 0x1d2126);
-    box("intake", 2.3, 0.42, 0.42, 0x6b7480, 1.2, 1.98, 1.62);
-    for (var ri = 0; ri < 4; ri++) { box("intake", 0.3, 0.24, 0.62, 0x7a8088, 2.0 - ri * 0.53, 2.0, 1.2); box("intake", 0.3, 0.5, 0.18, 0x7a8088, 2.0 - ri * 0.53, 1.78, 0.98); }
-    cyl("knock", 0.14, 0.12, 0x6b7480, 1.35, 1.0, 1.0, "z");
-    cyl(null, 0.05, 0.08, 0xc9ccd1, 1.35, 1.0, 1.08, "z");
-    tube([[1.49, 1.0, 1.02], [1.7, 1.1, 1.1], [1.9, 1.3, 1.12]], 0.025, 0x1d2126);
-    box(null, 0.2, 0.13, 0.1, 0x1d2126, 1.95, 1.33, 1.12);
-    tube([[2.05, 1.35, 1.14], [2.3, 1.55, 1.2], [2.5, 1.9, 1.0]], 0.03, 0x1d2126);
-    cyl("throttle", 0.28, 0.35, 0x9aa0a8, 0.0, 1.9, 1.3, "x");
-    box("airbox", 1.2, 0.55, 0.85, 0x2a2f35, -1.6, 2.05, 1.15);
-    cyl("maf", 0.2, 0.55, 0x6b7480, -0.7, 1.95, 1.3, "x");
-    box(null, 2.0, 0.35, 0.3, 0x7a5a48, 1.2, 1.95, -1.05);
-    cyl("af1", 0.08, 0.35, 0x6b7480, 1.2, 1.75, -1.3, "z");
-    cyl("cam", 0.1, 0.3, 0x6b7480, 0.0, 2.25, -0.95, "z");
-    cyl("cvtc", 0.12, 0.3, 0x6b7480, 2.35, 2.35, 0.55, "x");
     function tube(pts, r, c, closed) { var m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); }), !!closed), 60, r, 8, !!closed), mat(c)); return reg(null, m); }
-    cyl(null, 0.4, 0.1, 0x9aa0a8, 2.65, 0.35, 0.2, "x");
-    cyl(null, 0.28, 0.6, 0xb8bcc2, 2.25, 1.45, 1.3, "x");
-    cyl(null, 0.3, 0.1, 0x9aa0a8, 2.65, 1.45, 1.3, "x");
-    tube([[2.65, 1.78, 1.3], [2.65, 1.45, 1.62], [2.65, 0.9, 1.0], [2.65, 0.35, 0.62], [2.65, -0.08, 0.2], [2.65, 0.35, -0.22], [2.65, 0.8, 0.4], [2.65, 1.45, 0.98]], 0.035, 0x1d2126, true);
-    cyl(null, 0.22, 0.45, 0x3a4048, 2.9, 2.35, 1.65);
-    cyl(null, 0.24, 0.08, 0xd9a32a, 2.9, 2.62, 1.65);
-    tube([[2.9, 2.12, 1.65], [2.75, 1.9, 1.6], [2.4, 1.75, 1.45]], 0.06, 0x1d2126);
-    tube([[2.1, 1.35, 1.58], [2.25, 1.1, 1.78], [2.45, 0.75, 1.82], [2.6, 0.2, 1.6], [2.75, -0.25, 0.6], [2.4, -0.38, -1.3], [1.2, -0.38, -1.9]], 0.05, 0x9aa0a8);
-    cyl("pspress", 0.1, 0.32, 0x6b7480, 2.35, 0.93, 1.8, "z");
-    box(null, 0.16, 0.12, 0.14, 0x1d2126, 2.35, 0.93, 2.02);
-    tube([[2.35, 0.93, 2.09], [2.5, 1.2, 2.15], [2.7, 1.7, 2.0], [2.6, 2.1, 1.2]], 0.025, 0x1d2126);
-    cyl(null, 0.12, 4.6, 0x8f939a, 0.5, -0.38, -1.95, "x");
-    cyl("cat", 0.32, 1.0, 0x7a5a48, 1.4, -0.25, -1.75, "z");
-    cyl(null, 0.1, 1.2, 0x5a5f66, 1.4, -0.25, -2.85, "z");
-    cyl("o2r", 0.07, 0.3, 0x6b7480, 1.4, -0.05, -2.45, "x");
-    [[-2.62, 1], [2.92, -1]].forEach(function (q) {
-      cyl(null, 0.48, 0.06, 0x8a6f5a, q[0], 0.3, 1.9, "x");
-      cyl(null, 0.18, 0.25, 0x5a5f66, q[0] + 0.15 * q[1], 0.3, 1.9, "x");
-      cyl("vss", 0.06, 0.22, 0x6b7480, q[0] + 0.2 * q[1], 0.62, 1.68);
-      tube([[q[0] + 0.2 * q[1], 0.75, 1.68], [q[0] + 0.35 * q[1], 1.1, 1.5], [q[0] + 0.5 * q[1], 1.6, 1.2]], 0.022, 0x1d2126);
-    });
-    cyl("vss", 0.08, 0.26, 0x6b7480, -2.0, 0.35, 0.98, "z");
-    box("vss", 0.8, 0.3, 0.1, 0x1d2126, -1.5, 2.62, -2.85);
-    var sigLines = [];
-    function sig(pts, c) { var m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(function (q) { return new THREE.Vector3(q[0], q[1], q[2]); })), 60, 0.035, 6), new THREE.MeshBasicMaterial({ color: c })); m.visible = false; root.add(m); sigLines.push(m); }
-    sig([[-2.82, 0.75, 1.68], [-2.7, 1.7, 0.9], [-2.2, 2.6, -1.4], [-1.6, 2.62, -2.75]], 0x4cc2ff);
-    sig([[3.12, 0.75, 1.68], [3.0, 1.9, 0.9], [1.4, 3.0, -1.6], [-1.3, 2.68, -2.75]], 0x4cc2ff);
-    sig([[-1.5, 2.8, -2.8], [-1.2, 3.3, -2.2], [-0.6, 3.4, -1.6]], 0x4cc2ff);
-    sig([[-2.0, 0.35, 1.12], [-2.5, 1.0, 0.6], [-2.2, 2.8, -0.6], [-0.75, 3.4, -1.55]], 0xffb02e);
-    tube([[-2.0, 0.35, 1.12], [-2.15, 0.7, 1.25], [-2.1, 1.4, 1.1]], 0.022, 0x1d2126);
-    box(null, 4.6, 0.35, 0.5, 0x3a4048, -0.6, 2.0, -2.75, 0.55);
-    var wg = new THREE.Group(); wg.position.set(-1.5, 2.15, -3.3); wg.rotation.x = 0.3; root.add(wg);
-    function wadd(k, m) { if (k) { m.userData.base = m.material.color.getHex(); (parts[k] = parts[k] || []).push(m); } wg.add(m); return m; }
-    function wbox(k, w, h, d, c, x, y, z) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y, z); return wadd(k, m); }
-    wadd(null, new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.065, 12, 48), mat(0x2a2f35)));
-    var hub = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.12, 32), mat(0x2a2f35)); hub.rotation.x = Math.PI / 2; wadd("airbag", hub);
-    wbox("airbag", 0.34, 0.28, 0.05, 0x4a5058, 0, 0.01, -0.08);
-    [0.07, 0.11, 0.15].forEach(function (rr) { var t = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.012, 6, 30), mat(0xd9a32a)); t.position.z = 0.0; wadd(null, t); });
-    wbox(null, 0.08, 0.05, 0.04, 0x1d2126, 0.0, -0.17, 0.0);
-    wbox(null, 0.36, 0.09, 0.05, 0x2a2f35, -0.36, -0.02, 0); wbox(null, 0.36, 0.09, 0.05, 0x2a2f35, 0.36, -0.02, 0); wbox(null, 0.09, 0.34, 0.05, 0x2a2f35, 0, -0.37, 0);
-    wbox(null, 0.25, 0.21, 0.02, 0xc9ccd1, 0.35, -0.008, -0.035);
-    [[0.3, 0.045], [0.4, 0.045], [0.3, -0.06], [0.4, -0.06]].forEach(function (q) { wbox("steer", 0.088, 0.072, 0.035, 0xaeb2b8, q[0], q[1], -0.055); });
-    var cw = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.3, -0.02, 0.0), new THREE.Vector3(0.22, -0.06, 0.03), new THREE.Vector3(0.14, -0.08, 0.02)]), 20, 0.012, 6), mat(0x1d2126)); wadd(null, cw);
-    [[-0.3, 0.045], [-0.4, 0.045], [-0.35, -0.06]].forEach(function (q) { wbox(null, 0.075, 0.06, 0.035, 0x6b7480, q[0], q[1], -0.045); });
-    var cs = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 32), mat(0xc98a2a)); cs.rotation.x = Math.PI / 2; cs.position.z = 0.09; wadd(null, cs);
-    var col = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.7, 16), mat(0x22262b)); col.rotation.x = Math.PI / 2; col.position.z = 0.45; wadd(null, col);
-    [[-3.0, 1.9], [3.3, 1.9]].forEach(function (q) { var t = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.5, 24), mat(0x22262b, 0.18)); t.rotation.z = Math.PI / 2; t.position.set(q[0], 0.3, q[1]); t.material.depthWrite = false; root.add(t); });
+    var built = M.build({ root: root, parts: parts, mat: mat, reg: reg, box: box, cyl: cyl, tube: tube }) || {};
+    var sigLines = built.sig || [];
     var ringMat = new THREE.MeshBasicMaterial({ color: 0xff5d63, transparent: true }), ringGeo = new THREE.TorusGeometry(0.2, 0.025, 8, 40), rings = [];
     function setRings(ps) { rings.forEach(function (rg) { sc.remove(rg); }); rings = ps.map(function (q) { var rg = new THREE.Mesh(ringGeo, ringMat); rg.position.copy(q); sc.add(rg); return rg; }); }
-    var anchors = [
-      { t: "Двигатель", p: [1.9, 0.6, 0.98] }, { t: "Вариатор", p: [-1.45, 1.75, 0.5] },
-      { t: "Стартер", p: [-0.85, 1.55, -1.3] }, { t: "Щит салона", p: [3.2, 2.6, -2.3] },
-      { t: "Перед машины", p: [0.2, -0.2, 2.6] }, { t: "Руль", p: [-1.5, 2.9, -3.3] }
-    ].map(function (a) { var d = document.createElement("div"); d.className = "lb"; d.textContent = a.t; host.appendChild(d); return { el: d, v: new THREE.Vector3(-a.p[0], a.p[1], a.p[2]) }; });
-    var CTX = {
-      pspress: [{ t: "Насос ГУР", p: [2.2, 1.85, 1.35] }, { t: "Бачок ГУР", p: [2.9, 2.95, 1.65] }, { t: "Трубка высокого давления", p: [2.85, -0.15, 1.15] }, { t: "Ремень", p: [2.75, 0.85, 0.15] }, { t: "Рулевая рейка", p: [0.3, -0.75, -1.95] }, { t: "Разъём", p: [2.7, 1.25, 2.35] }],
-      vss: [{ t: "ABS, левое колесо", p: [-2.75, -0.5, 1.9], hot: true }, { t: "ABS, правое колесо", p: [3.05, 1.35, 2.1], hot: true }, { t: "Датчик вариатора", p: [-1.6, 1.15, 1.2], hot: true }, { t: "Приборка", p: [-2.2, 3.1, -2.85], hot: true }, { t: "ЭБУ сравнивает", p: [-0.4, 4.1, -1.6] }, { t: "Сигнал 2: вариатор", p: [-2.75, 2.2, 0.0] }],
-      tcc: [{ t: "Клапан блокировки (внутри)", p: [-1.0, -0.3, 0.95], hot: true }, { t: "Разъём вариатора", p: [-1.0, 2.4, -0.3], hot: true }, { t: "Гидротрансформатор", p: [0.3, 1.45, 0.95] }, { t: "Гидроблок", p: [-2.25, 0.5, 1.0] }, { t: "Поддон", p: [-2.3, -0.2, 0.7] }],
-      knock: [{ t: "Впускной коллектор (снимают)", p: [1.2, 2.55, 1.65] }, { t: "Разъём и жгут датчика", p: [2.35, 1.2, 1.4] } ],
-      crank: [{ t: "Стартер (ориентир)", p: [-0.75, 1.62, -1.25] }, { t: "Разъём и провод", p: [0.75, 0.25, -1.45] }, { t: "Сигнальный диск (внутри)", p: [0.6, 1.3, -0.8] }],
-      steer: [{ t: "MAIN · RES/+ · SET/− · CANCEL", p: [-1.12, 2.43, -3.42] }, { t: "Кнопки магнитолы", p: [-1.92, 2.0, -3.42] }, { t: "Подушка (прозрачная)", p: [-1.5, 2.62, -3.42] }, { t: "Шлейф руля (спираль)", p: [-1.5, 1.55, -3.25] }]
-    };
+    var anchors = (M.anchors || []).map(function (a) { var d = document.createElement("div"); d.className = "lb"; d.textContent = a.t; host.appendChild(d); return { el: d, v: new THREE.Vector3(-a.p[0], a.p[1], a.p[2]) }; });
+    var CTX = M.ctx || {};
     var ctxL = [];
     Object.keys(CTX).forEach(function (k) { CTX[k].forEach(function (a) { var d = document.createElement("div"); d.className = a.hot ? "lb hot" : "lb"; if (!a.hot) d.style.borderColor = "rgba(76,194,255,.6)"; d.textContent = a.t; host.appendChild(d); ctxL.push({ k: k, el: d, v: new THREE.Vector3(-a.p[0], a.p[1], a.p[2]) }); }); });
     var hot = document.createElement("div"); hot.className = "lb hot"; host.appendChild(hot);
@@ -1295,14 +1427,16 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var view = { th: 2.45, ph: 0.35, rad: 8 }, goal = { th: 2.45, ph: 0.35, rad: 8 }, spin = false, cur = null;
     function setBtn(id) { ["lvPart", "lvTop", "lvBelow"].forEach(function (k) { $("#" + k).classList.toggle("on", k === id); }); }
     function center(k) { sc.updateMatrixWorld(true); var c = new THREE.Vector3(); parts[k].forEach(function (m) { c.add(m.getWorldPosition(new THREE.Vector3())); }); return c.divideScalar(parts[k].length); }
-    function partView() { var v = LOC[cur].v; goal.th = -v[0]; goal.ph = v[1]; goal.rad = v[2]; tGoal.copy(center(cur)); }
+    function partView() { var v = M.LOC[cur].v; goal.th = -v[0]; goal.ph = v[1]; goal.rad = v[2]; tGoal.copy(center(cur)); }
+    function bindBtns() {
     $("#lvPart").onclick = function () { if (cur) partView(); spin = false; $("#lvSpin").classList.remove("on"); setBtn("lvPart"); };
     $("#lvTop").onclick = function () { goal.th = 1.2; goal.ph = 1.3; goal.rad = 9.5; tGoal.set(-0.4, 1, -0.3); spin = false; $("#lvSpin").classList.remove("on"); setBtn("lvTop"); };
     $("#lvBelow").onclick = function () { goal.th = 2.6; goal.ph = -0.45; goal.rad = 8; tGoal.set(-0.4, 0.5, -0.8); spin = false; $("#lvSpin").classList.remove("on"); setBtn("lvBelow"); };
     $("#lvSpin").onclick = function () { spin = !spin; this.classList.toggle("on", spin); };
+      $("#lvIn").onclick = function () { zoom(0.8); };
+      $("#lvOut").onclick = function () { zoom(1.25); };
+    }
     function zoom(f) { goal.rad = Math.max(1.8, Math.min(22, goal.rad * f)); }
-    $("#lvIn").onclick = function () { zoom(0.8); };
-    $("#lvOut").onclick = function () { zoom(1.25); };
     host.addEventListener("wheel", function (e) { e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : 0.89); }, { passive: false });
     var ptrs = {}, pinch = 0;
     function pdist() { var k = Object.keys(ptrs); if (k.length < 2) return 0; var a = ptrs[k[0]], b = ptrs[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -1320,7 +1454,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     function place(el, v) { var p = v.clone().project(cam), ok = p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1.05; el.style.display = ok ? "block" : "none"; var hw = el.offsetWidth / 2 + 4; el.style.left = Math.max(hw, Math.min(W - hw, (p.x + 1) / 2 * W)) + "px"; el.style.top = ((1 - p.y) / 2 * H) + "px"; }
     function frame(now) {
       requestAnimationFrame(frame);
-      if ($("#locCard").hidden || !W) return;
+      if ($("#locCard").hidden || !W || L3cur !== M.id) return;
       if (spin) goal.th += 0.006;
       view.th += (goal.th - view.th) * 0.1; view.ph += (goal.ph - view.ph) * 0.1; view.rad += (goal.rad - view.rad) * 0.1; target.lerp(tGoal, 0.1);
       cam.position.set(target.x + view.rad * Math.cos(view.ph) * Math.sin(view.th), target.y + view.rad * Math.sin(view.ph), target.z + view.rad * Math.cos(view.ph) * Math.cos(view.th));
@@ -1330,47 +1464,72 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       ringMat.opacity = reduce ? 0.9 : 0.95 - 0.5 * (s - 1) / 0.35;
       r.render(sc, cam);
       var camDir = cam.position.clone().sub(target).normalize();
-      anchors.forEach(function (a) { if ((cur && (LOC[cur].multi || CTX[cur])) || a.v.clone().sub(target).dot(camDir) < -0.5) { a.el.style.display = "none"; return; } place(a.el, a.v); });
+      anchors.forEach(function (a) { if ((cur && (M.LOC[cur].multi || CTX[cur])) || a.v.clone().sub(target).dot(camDir) < -0.5) { a.el.style.display = "none"; return; } place(a.el, a.v); });
       ctxL.forEach(function (a) { if (a.k !== cur || a.v.clone().sub(target).dot(camDir) < -0.5) { a.el.style.display = "none"; return; } place(a.el, a.v); });
-      if (cur && !LOC[cur].multi) place(hot, hotV); else hot.style.display = "none";
+      if (cur && !M.LOC[cur].multi) place(hot, hotV); else hot.style.display = "none";
     }
     requestAnimationFrame(frame);
-    L3 = {
+    var xrayKeys = []; Object.keys(M.LOC).forEach(function (k) { (M.LOC[k].xray || []).forEach(function (x) { if (xrayKeys.indexOf(x) < 0) xrayKeys.push(x); }); });
+    var api3 = {
       focus: function (key) {
+        bindBtns();
         Object.keys(parts).forEach(function (k) { parts[k].forEach(function (m) { m.material.color.setHex(m.userData.base); m.material.emissive && m.material.emissive.setHex(0x000000); }); });
-        ["cvt", "bell", "airbox", "intake", "block", "airbag"].forEach(function (k) { parts[k].forEach(function (m) { m.material.transparent = false; m.material.opacity = 1; m.material.depthWrite = true; }); });
-        (LOC[key].xray || []).forEach(function (k) { parts[k].forEach(function (m) { m.material.transparent = true; m.material.opacity = 0.22; m.material.depthWrite = false; }); });
+        xrayKeys.forEach(function (k) { (parts[k] || []).forEach(function (m) { m.material.transparent = false; m.material.opacity = 1; m.material.depthWrite = true; }); });
+        (M.LOC[key].xray || []).forEach(function (k) { (parts[k] || []).forEach(function (m) { m.material.transparent = true; m.material.opacity = 0.22; m.material.depthWrite = false; }); });
         cur = key;
-        sigLines.forEach(function (m) { m.visible = key === "vss"; });
+        sigLines.forEach(function (m) { m.visible = key === (M.sigKey || "vss"); });
         parts[key].forEach(function (m) { m.material.color.setHex(0xff5d63); m.material.emissive.setHex(0x661015); });
         var p = center(key);
-        setRings(LOC[key].multi ? parts[key].map(function (m) { return m.getWorldPosition(new THREE.Vector3()); }) : [p]); hotV.set(p.x, p.y - (key === "steer" ? 0.24 : 0.45), p.z + (key === "pspress" ? 0.25 : 0)); hot.textContent = LOC[key].n;
+        setRings(M.LOC[key].multi ? parts[key].map(function (m) { return m.getWorldPosition(new THREE.Vector3()); }) : [p]); var ho = (M.hotOff || {})[key] || [0.45, 0]; hotV.set(p.x, p.y - ho[0], p.z + ho[1]); hot.textContent = M.LOC[key].n;
         W = host.clientWidth; H = host.clientHeight; r.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix();
         partView(); setBtn("lvPart"); spin = false; $("#lvSpin").classList.remove("on");
       }
     };
-    return L3;
+    Array.prototype.forEach.call(host.children, function (n) { if (!n.dataset.m) n.dataset.m = M.id; });
+    L3s[M.id] = api3;
+    return api3;
+  }
+  var whereCode = null;
+  function fillModelSelect(M) {
+    var sel = $("#locModel");
+    sel.innerHTML = '<option value="">— выберите модель —</option>' + MODELS.map(function (m) { return '<option value="' + m.id + '">' + esc(m.name) + "</option>"; }).join("") + '<option value="none">Моей модели нет (только описание)</option>';
+    sel.value = M ? M.id : (lsGet("obdScheme", {})[carVin() || "_"] === "none" ? "none" : "");
   }
   function showWhere(code) {
-    var key = CODE_LOC[code]; if (!key) return;
-    var loc = LOC[key], card = $("#locCard"), view = $("#locView");
+    whereCode = code;
+    var M = schemeFor(), key = M && M.CODE[code], card = $("#locCard"), view = $("#locView");
+    fillModelSelect(M);
     card.hidden = false;
     $("#locTitle").textContent = "Где искать: " + code;
-    $("#locWhere").textContent = loc.w; $("#locCheck").textContent = loc.c;
-    var btns = document.querySelector(".loc-btns");
-    if (loc.none || !window.THREE) {
-      view.classList.add("loc-nomodel"); btns.hidden = true;
-      view.querySelectorAll("canvas,.lb").forEach(function (n) { n.style.visibility = "hidden"; });
-      var msg = view.querySelector(".nm") || view.appendChild(Object.assign(document.createElement("div"), { className: "nm" }));
-      msg.textContent = loc.none ? "Эта деталь находится не в моторном отсеке, 3D-схема не нужна." : "3D-схема не загрузилась. Описание ниже.";
+    var btns = document.querySelector(".loc-btns"), msg;
+    function textOnly(t) {
+      view.classList.add("loc-nomodel"); btns.hidden = true; L3cur = null;
+      Array.prototype.forEach.call(view.children, function (n) { if (!n.classList.contains("nm")) n.style.display = "none"; });
+      msg = view.querySelector(".nm") || view.appendChild(Object.assign(document.createElement("div"), { className: "nm" }));
+      msg.style.display = ""; msg.textContent = t;
+    }
+    if (key) {
+      var loc = M.LOC[key];
+      $("#locWhere").textContent = loc.w; $("#locCheck").textContent = loc.c;
+      $("#locNote").textContent = (M.note || "") + " Вращайте модель пальцем, приближайте двумя пальцами или кнопками + и −.";
+      if (loc.none || !window.THREE) { textOnly(loc.none ? "Эта деталь находится не в моторном отсеке, 3D-схема не нужна." : "3D-схема не загрузилась. Описание ниже."); }
+      else {
+        view.classList.remove("loc-nomodel"); btns.hidden = false;
+        var nm = view.querySelector(".nm"); if (nm) nm.style.display = "none";
+        var L = initLoc(M); if (L) L.focus(key);
+      }
     } else {
-      view.classList.remove("loc-nomodel"); btns.hidden = false;
-      var nm = view.querySelector(".nm"); if (nm) nm.remove();
-      view.querySelectorAll("canvas,.lb").forEach(function (n) { n.style.visibility = ""; });
-      var L = initLoc(); if (L) L.focus(key);
+      var g = GEN[genKey(code)] || ["Деталь", "Расположение для этого кода пока не описано.", "Найдите код в справочнике для вашей марки."];
+      $("#locWhere").textContent = g[0] + ": " + g[1]; $("#locCheck").textContent = g[2];
+      $("#locNote").textContent = "Это общая подсказка: так деталь обычно расположена на большинстве машин.";
+      textOnly(M ? "На схеме «" + M.name + "» этой детали пока нет. Ниже общая подсказка." : "Схема для вашей модели пока не нарисована. Если она есть в списке выше, выберите её. Ниже общая подсказка.");
     }
     card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  $("#locModel").addEventListener("change", function () {
+    var map = lsGet("obdScheme", {}); map[carVin() || "_"] = this.value || undefined; if (!this.value) delete map[carVin() || "_"];
+    lsSet("obdScheme", map); if (whereCode) showWhere(whereCode);
+  });
   $("#dtcList").addEventListener("click", function (e) { var b = e.target.closest("button.where"); if (b) showWhere(b.getAttribute("data-code")); });
   $("#locClose").addEventListener("click", function () { $("#locCard").hidden = true; });
 
