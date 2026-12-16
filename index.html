@@ -305,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.33</footer>
+  <footer>Прототип v0.34</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -635,7 +635,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   };
   var FAST = ["0C", "0D"], SLOW = ["05", "0F", "04", "11", "10", "42", "06", "07", "2F"];
   var link = null, session = 0;
-  var SERVICES = ["e7810a71-73ae-499d-8c15-faa9aef0c3f2", 0xfff0, 0x18f0, 0xffe0, 0xffb0];
+  var SERVICES = ["e7810a71-73ae-499d-8c15-faa9aef0c3f2", "0000fff0-0000-1000-8000-00805f9b34fb", "000018f0-0000-1000-8000-00805f9b34fb", "0000ffe0-0000-1000-8000-00805f9b34fb", "0000ffb0-0000-1000-8000-00805f9b34fb"];
 
   function Link() { this.buf = ""; this.wait = null; this.rx = null; this.tx = null; this.dev = null; this.protocol = ""; }
   Link.prototype.open = async function (dev) {
@@ -1135,6 +1135,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     draw();
     timer = setTimeout(function () { stopScan(); scanning = false; draw(); }, 12000);
   }
+  function errText(e) { if (e == null) return "пустая ошибка"; if (typeof e !== "object") return typeof e + ": " + String(e); var t = [e.name, e.message, e.code].filter(function (x) { return x != null && x !== ""; }).join(": "); if (!t) { try { t = JSON.stringify(e); } catch (x) {} } return t || String(e) || "без текста"; }
   async function connectBle() {
     if (NATIVE) { connectNative(); return; }
     if (!navigator.bluetooth) {
@@ -1153,9 +1154,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       slogAdd("выбрано устройство: " + (dev && dev.name));
     } catch (e) {
       var blocked = e && (e.name === "SecurityError" || /permissions policy|not allowed/i.test(String(e.message)));
-      slogAdd("requestDevice ошибка: " + (e && e.name) + " " + (e && e.message));
+      slogAdd("requestDevice ошибка: " + errText(e));
       showNotice(blocked ? "Браузер блокирует Bluetooth на этой странице. Откройте kulibayev.github.io/bortovoy-monitor-web в браузере Bluefy." :
-        'Адаптер не выбран. <span style="color:var(--muted)">(' + esc((e && e.name) || "") + ": " + esc((e && e.message) || "") + ')</span><div class="field" style="margin-top:8px"><button id="bleAllBtn">Показать все устройства</button></div>');
+        'Адаптер не выбран. <span style="color:var(--muted)">(' + esc(errText(e)) + ')</span><div class="field" style="margin-top:8px"><button id="bleAllBtn">Показать все устройства</button></div>');
       var ab = document.getElementById("bleAllBtn"); if (ab) ab.addEventListener("click", function () { window.__bleAll = true; connectBle(); });
       setStatus("", "Не подключено"); return;
     }
