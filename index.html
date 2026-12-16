@@ -274,7 +274,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         <li>Нужен BLE-адаптер OBD2, например Vgate vLinker MC+.</li>
         <li>Вставьте его в разъём OBD2 под рулём и включите зажигание.</li>
         <li>На iPhone открывайте эту страницу в браузере Bluefy: Safari не умеет подключаться к Bluetooth.</li>
-        <li>Нажмите «Подключить адаптер». Приложение само узнает, какие параметры отдаёт Altima.</li>
+        <li>Нажмите «Подключить адаптер». Приложение само узнает, какие параметры отдаёт ваша машина.</li>
       </ol>
     </details>
     <div id="pidBox" style="margin-top:10px" hidden>
@@ -283,7 +283,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.23</footer>
+  <footer>Прототип v0.24</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -543,7 +543,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   };
   function sevLabel(s) { return s === "crit" ? "срочно" : s === "warn" ? "внимание" : "инфо"; }
   function dtcRow(c) {
-    var d = DTC[c] || ["Описание этого кода пока не добавлено в базу", "info", "Найдите код в справочнике по Nissan."];
+    var d = DTC[c] || ["Описание этого кода пока не добавлено в базу", "info", "Найдите код в справочнике кодов ошибок для вашей марки."];
     var where = CODE_LOC[c] ? '<button class="where" data-code="' + c + '">Где искать</button>' : "";
     return '<li class="dtc-row"><div class="h"><span class="code">' + c + '</span><span class="sev ' + d[1] + '">' + sevLabel(d[1]) + '</span>' + where + '</div><div>' + d[0] + '</div><div class="t">' + d[2] + '</div></li>';
   }
@@ -553,7 +553,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (!total) { el.innerHTML = '<li class="empty" style="background:none;padding:0">Ошибок нет.</li>'; return; }
     el.innerHTML = groups.filter(function (g) { return g.codes.length; }).map(function (g) {
       return '<li class="dtc-group">' + g.name + '</li>' + g.codes.map(dtcRow).join("");
-    }).join("") + (demo ? '<li class="empty" style="background:none;padding:0">Демо: это коды, которые Car Scanner прочитал с вашей Altima 19 ноября.</li>' : "");
+    }).join("") + "";
   }
   function renderDtc(codes, demo) { renderDtcGroups([{ name: "Все блоки (OBD-II)", codes: codes }], demo); }
   function decodeDtc(b1, b2) {
@@ -1603,7 +1603,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function price() { return +lsGet("obdPrice", 0) || 0; }
   var SVC = [
     { k: "oil", n: "Масло двигателя и фильтр", km: 8000 },
-    { k: "cvtf", n: "Масло вариатора (Nissan NS-2)", km: 40000 },
+    { k: "cvtf", n: "Масло коробки (вариатор / АКПП)", km: 40000 },
     { k: "air", n: "Воздушный фильтр", km: 15000 },
     { k: "cabin", n: "Салонный фильтр", km: 15000 },
     { k: "brake", n: "Тормозная жидкость", km: 40000 },
