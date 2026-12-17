@@ -251,7 +251,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   <section class="card" id="slogCard">
     <h2>Журнал для разбора</h2>
-    <div class="sub">Записывает весь обмен с адаптером. Включите зажигание, подключите адаптер, нажмите «Пройти проверку» (около 2 минут, машину не трогать), затем «Сохранить журнал» и пришлите файл в чат Claude.</div>
+    <div class="sub">Записывает весь обмен с адаптером. Включите зажигание, подключите адаптер, нажмите «Пройти проверку» (около 3–4 минут, машину не трогать), затем «Сохранить журнал» и пришлите файл в чат Claude.</div>
     <div class="field"><button id="btnCheck">Пройти проверку</button><button class="ghost" id="btnSlogSave">Сохранить журнал</button><button class="ghost" id="btnSlogClear">Очистить</button></div>
     <div class="sub" id="slogStep"></div>
     <div class="sub" id="slogCount">Записей в журнале: 0</div>
@@ -305,7 +305,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.39</footer>
+  <footer>Прототип v0.40</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -711,7 +711,18 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     $("#pidBox").hidden = false;
     var useFast = FAST.filter(function (p) { return list.indexOf(p) >= 0; });
     var useSlow = SLOW.filter(function (p) { return list.indexOf(p) >= 0; });
-    if (!useFast.length && !useSlow.length) throw new Error("машина не ответила на запрос датчиков (зажигание выключено?)");
+    if (!useFast.length && !useSlow.length) {
+      slogAdd("стандартные датчики OBD (режим 01) не поддерживаются, работаю без них");
+      showNotice("Блок двигателя этой машины не отдаёт стандартные датчики OBD. Ошибки и напряжение читаю. Чтобы подключить датчики Nissan, нажмите «Пройти проверку» в «Журнале для разбора» и пришлите журнал.");
+      await afterConnect(L);
+      while (my === session) {
+        while (research.busy && my === session) await new Promise(function (r) { setTimeout(r, 300); });
+        var vv = null; try { vv = await readAtrv(L); } catch (e) {}
+        if (vv != null) { batTrack(vv); onSample({ volt: vv }); }
+        await new Promise(function (r) { setTimeout(r, 3000); });
+      }
+      return;
+    }
     var isCan = /^A?[6-9]$/.test(String(L.protocol || "").trim());
     var has42 = list.indexOf("42") >= 0, hasRpm = list.indexOf("0C") >= 0;
     var s = {};
@@ -1081,17 +1092,33 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       try { await navigator.share({ title: name, text: txt }); } catch (e) { this.textContent = "Поделиться не вышло"; }
     };
   }
+  async function mfrProbe(L, full) {
+    var r = function (c, t) { return L.send(c, t || 2500).catch(function (e) { return "ERR"; }); };
+    slogAdd("=== Служебные данные производителя (блок " + OBD_HDR + ") ===");
+    await r("ATSH7E0"); await r("ATCRA7E8");
+    var cmds = ["1081", "10C0", "1A81", "1A90", "22F190", "1802FF00", "1902FF", "2101", "2102", "2103", "2110", "2111", "2112", "2201", "221201", "221101"];
+    for (var i = 0; i < cmds.length; i++) await r(cmds[i]);
+    if (full) {
+      $("#slogStep").textContent = "Шаг 4 из 4: перебираю служебные данные (около минуты)…";
+      await r("10C0");
+      for (var k = 1; k <= 0xFF; k++) { var res = String(await r("21" + ("0" + k.toString(16).toUpperCase()).slice(-2), 1500)); if (k % 40 === 0) await r("3E00", 1500); }
+      await r("1081");
+      for (var d = 0x1100; d <= 0x1210; d++) { await r("22" + d.toString(16).toUpperCase(), 1500); if (d % 40 === 0) await r("3E00", 1500); }
+    }
+    await restoreHdr(L);
+  }
   async function autoCheck() {
     if (!link) { showNotice("Сначала подключите адаптер и включите зажигание."); return; }
     var b = $("#btnCheck"); b.disabled = true;
     try {
       slogAdd("=== ПРОВЕРКА: начало ===");
-      $("#slogStep").textContent = "Шаг 1 из 3: читаю ошибки…"; slogAdd("=== Ошибки OBD (03, 07, 0A) ===");
+      $("#slogStep").textContent = "Шаг 1 из 4: читаю ошибки…"; slogAdd("=== Ошибки OBD (03, 07, 0A) ===");
       await readDtcReal();
-      $("#slogStep").textContent = "Шаг 2 из 3: ищу все блоки (около минуты)…"; slogAdd("=== Глубокое чтение: поиск блоков ===");
+      $("#slogStep").textContent = "Шаг 2 из 4: ищу все блоки (около минуты)…"; slogAdd("=== Глубокое чтение: поиск блоков ===");
       await deepScan(true);
-      $("#slogStep").textContent = "Шаг 3 из 3: записываю датчики 20 секунд…"; slogAdd("=== Датчики 20 с ===");
+      $("#slogStep").textContent = "Шаг 3 из 4: записываю датчики 20 секунд…"; slogAdd("=== Датчики 20 с ===");
       await new Promise(function (r) { setTimeout(r, 20000); });
+      research.busy = true; try { await mfrProbe(link, true); } finally { research.busy = false; }
       slogAdd("=== ПРОВЕРКА: конец ===");
       $("#slogStep").textContent = "Готово. Нажмите «Сохранить журнал» и пришлите файл в чат Claude.";
     } catch (e) { slogAdd("! проверка: " + (e && e.message || e)); $("#slogStep").textContent = "Проверка прервалась: " + esc(String(e && e.message || e)) + ". Всё равно сохраните журнал."; }
