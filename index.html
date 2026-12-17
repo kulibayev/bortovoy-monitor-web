@@ -306,7 +306,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.41</footer>
+  <footer>Прототип v0.42</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -715,6 +715,28 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (!useFast.length && !useSlow.length) {
       slogAdd("стандартные датчики OBD (режим 01) не поддерживаются, работаю без них");
       showNotice("Блок двигателя этой машины не отдаёт стандартные датчики OBD. Ошибки и напряжение читаю. Чтобы подключить датчики Nissan, нажмите «Пройти проверку» в «Журнале для разбора» и пришлите журнал.");
+      NIS = await nisDetect(L);
+      if (NIS) {
+        slogAdd("режим Nissan: данные через службу 22 в сеансе 10C0");
+        showNotice(null);
+        $("#pids").textContent = "Nissan (служебный режим): обороты, температура, напряжение, расход воздуха";
+        await afterConnect(L);
+        var sN = {}, nN = 0, failN = 0;
+        while (my === session) {
+          while (research.busy && my === session) await new Promise(function (r) { setTimeout(r, 300); });
+          for (var q = 0; q < NIS_DID.length && my === session; q++) {
+            if (q > 0 && nN % 4 !== 0) break;
+            try { var bq = await nisRead(L, NIS_DID[q].d); if (bq) { sN[NIS_DID[q].k] = NIS_DID[q].f(bq); failN = 0; } else if (++failN > 8) throw new Error("блок двигателя перестал отвечать"); } catch (e) { if (++failN > 8) throw e; }
+          }
+          nN++;
+          if (sN.volt != null) batTrack(sN.volt);
+          if (sN.rpm > 300) { batStarted(); engineStarted(); }
+          if (car.cvt !== "no" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ctN = await readCvt(L); if (ctN != null) sN.cvt = ctN; try { await L.send("10C0", 2000); } catch (e) {} }
+          if (Date.now() - car.lastMil > 120000) { car.lastMil = Date.now(); try { await readDtcReal(true); } catch (e) {} }
+          if (my === session) onSample(Object.assign({ speed: null }, sN));
+        }
+        return;
+      }
       await afterConnect(L);
       while (my === session) {
         while (research.busy && my === session) await new Promise(function (r) { setTimeout(r, 300); });
@@ -773,7 +795,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function cvtTemp(x) { return 0.000000002344 * Math.pow(x, 5) - 0.000001387 * Math.pow(x, 4) + 0.0003193 * Math.pow(x, 3) - 0.03501 * x * x + 2.302 * x - 36.6; }
   async function readCvt(L) {
     var raw = "";
-    try { await L.send("ATSH7E1", 2000); raw = await L.send("2101", 3000); } catch (e) {}
+    try { await L.send("ATSH7E1", 2000); if (OBD_HDR === "7E0") await L.send("ATCRA7E9", 2000); if (NIS) await L.send("10C0", 2000); raw = await L.send("2101", 3000); } catch (e) {}
     try { await restoreHdr(L); } catch (e) {}
     var d = isoBytes(raw, "6101"), t = null;
     if (d && d.length > 29) { var x = cvtTemp(d[29]); if (x > -40 && x < 160) t = x; }
@@ -791,7 +813,43 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     } catch (e) { return null; }
   }
   async function readCodes(L) { return parseDtcResponse(await L.send("03", 8000), L.protocol); }
+  /* ---------- Nissan Consult over CAN (KWP2000, session 10C0) ---------- */
+  var NIS = false;
+  var NIS_DID = [
+    { d: "1201", k: "rpm", f: function (b) { return (b[0] * 256 + b[1]) * 12.5; } },
+    { d: "1101", k: "coolant", f: function (b) { return b[0] - 50; } },
+    { d: "1103", k: "volt", f: function (b) { return b[0] * 0.08; } },
+    { d: "1209", k: "maf", f: function (b) { return (b[0] * 256 + b[1]) / 100; } }
+  ];
+  async function nisRead(L, did) {
+    var c = clean(String(await L.send("22" + did, 2000)));
+    if (/^7F22(80|7F)/.test(c)) { await L.send("10C0", 2000); c = clean(String(await L.send("22" + did, 2000))); }
+    var k = c.indexOf("62" + did); if (k < 0) return null;
+    var h = c.slice(k + 6), b = []; for (var i = 0; i + 1 < h.length; i += 2) b.push(parseInt(h.substr(i, 2), 16));
+    return b.length ? b : null;
+  }
+  async function nisDetect(L) {
+    try { await L.send("ATSH7E0", 2000); await L.send("ATCRA7E8", 2000); var r = clean(String(await L.send("10C0", 2000))); if (r.indexOf("50C0") < 0) return false; return !!(await nisRead(L, "1201")); } catch (e) { return false; }
+  }
+  function nisParseDtc(raw) {
+    var b = isoBytes(raw, "57"); if (!b || !b.length) return [];
+    var n = b[0], out = [];
+    for (var i = 0; i < n && 1 + i * 3 + 1 < b.length; i++) { var c = decodeDtc(b[1 + i * 3], b[2 + i * 3]); if (c && c !== "P0000" && out.indexOf(c) < 0) out.push(c); }
+    return out;
+  }
+  async function nisDtc(L) {
+    var res = {};
+    for (var u of [["7E0", "7E8", "eng"], ["7E1", "7E9", "cvt"]]) {
+      try { await L.send("ATSH" + u[0], 2000); await L.send("ATCRA" + u[1], 2000); await L.send("10C0", 2000); res[u[2]] = nisParseDtc(String(await L.send("17FF00", 4000))); } catch (e) { res[u[2]] = []; }
+    }
+    try { await restoreHdr(L); await L.send("10C0", 2000); } catch (e) {}
+    return res;
+  }
   async function readObdGroups(L) {
+    if (NIS) {
+      var R = await nisDtc(L), all = R.eng.concat(R.cvt.filter(function (c) { return R.eng.indexOf(c) < 0; }));
+      return { stored: all, groups: [{ name: "Двигатель", codes: R.eng }, { name: "Вариатор", codes: R.cvt }] };
+    }
     var st = await readCodes(L), pe = [], pm = [];
     try { pe = parseDtcResponse(await L.send("07", 8000), L.protocol, "47"); } catch (e) {}
     try { pm = parseDtcResponse(await L.send("0A", 8000), L.protocol, "4A"); } catch (e) {}
@@ -803,13 +861,16 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   }
   function logCodes(codes) { var log = lsGet("obdDtcLog", []); log.unshift({ t: Date.now(), codes: codes }); lsSet("obdDtcLog", log.slice(0, 30)); renderHistory(); }
   async function afterConnect(L) {
-    var vin = await readVin(L); if (vin) { lsSet("obdVin", vin); renderCar(); }
+    var vin = null;
+    if (NIS) { try { var vb = isoBytes(String(await L.send("2181", 3000)), "6181"); if (vb) { vin = vb.slice(0, 17).map(function (x) { return String.fromCharCode(x); }).join(""); if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) vin = null; } } catch (e) {} }
+    else vin = await readVin(L);
+    if (vin) { lsSet("obdVin", vin); renderCar(); }
     try {
       var R = await readObdGroups(L), codes = R.stored; car.known = codes; renderDtcGroups(R.groups, false); logCodes(codes);
       $("#btnClearDtc").disabled = !codes.length;
-      if (codes.length) await readFreezeShow(L); else renderFreeze(null);
+      if (codes.length && !NIS) await readFreezeShow(L); else renderFreeze(null);
     } catch (e) {}
-    try { var b = await queryPid(L, "01"); if (b && b.length) car.milCount = b[0] & 0x7f; } catch (e) {}
+    if (!NIS) { try { var b = await queryPid(L, "01"); if (b && b.length) car.milCount = b[0] & 0x7f; } catch (e) {} }
     car.lastMil = Date.now();
     checkSvcDue();
   }
@@ -951,7 +1012,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   async function restoreHdr(L) { await L.send("ATSH" + OBD_HDR, 2000); await L.send(OBD_HDR === "7DF" ? "ATCRA" : "ATCRA7E8", 2000); }
   function okReply(r) { var c = clean(String(r || "")); return /4100[0-9A-F]{8}/.test(c); }
   async function findProtocol(L) {
-    OBD_HDR = "7DF";
+    OBD_HDR = "7DF"; NIS = false;
     var key = "obdProto", saved = lsGet(key, null), order = ["0", "6", "7", "8", "9", "3", "4", "5", "1", "2"];
     if (saved) order = [saved].concat(order.filter(function (p) { return p !== saved; }));
     for (var i = 0; i < order.length; i++) {
@@ -1339,14 +1400,17 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     });
     return codes;
   }
-  async function readDtcReal() {
+  async function readDtcReal(fromLoop) {
     if (!link) return;
+    var hold = NIS && !fromLoop && !research.busy;
+    if (hold) { research.busy = true; await new Promise(function (r) { setTimeout(r, 500); }); }
     try {
       var R = await readObdGroups(link), codes = R.stored;
       car.known = codes; renderDtcGroups(R.groups, false); logCodes(codes);
       $("#btnClearDtc").disabled = !codes.length;
-      if (codes.length) await readFreezeShow(link); else renderFreeze(null);
+      if (codes.length && !NIS) await readFreezeShow(link); else renderFreeze(null);
     } catch (e) { showNotice("Не удалось прочитать ошибки: " + esc(e.message || e)); }
+    finally { if (hold) research.busy = false; }
   }
 
   /* ---------- Deep read: all control units over UDS (service 19 02) ---------- */
@@ -1403,8 +1467,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (!link) return;
     showNotice("Сбрасываю ошибки…");
     try {
-      var r = clean(await link.send("04", 8000));
-      if (r.indexOf("44") < 0) throw new Error(r || "нет ответа");
+      var r = "";
+      if (NIS) { for (var u of [["7E0", "7E8"], ["7E1", "7E9"]]) { await link.send("ATSH" + u[0], 2000); await link.send("ATCRA" + u[1], 2000); await link.send("10C0", 2000); r += clean(String(await link.send("14FF00", 8000))); } await restoreHdr(link); await link.send("10C0", 2000); if (r.indexOf("54") < 0) throw new Error(r || "нет ответа"); }
+      else { r = clean(await link.send("04", 8000)); if (r.indexOf("44") < 0) throw new Error(r || "нет ответа"); }
       car.milCount = 0;
       showNotice("Ошибки сброшены. Проверяю ещё раз…");
       setTimeout(function () { readDtcReal().then(function () { showNotice("Ошибки сброшены. Если неисправность осталась, код вернётся через одну-две поездки."); }); }, 2500);
