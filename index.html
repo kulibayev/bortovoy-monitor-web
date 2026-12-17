@@ -253,6 +253,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <h2>Журнал для разбора</h2>
     <div class="sub">Записывает весь обмен с адаптером. Включите зажигание, подключите адаптер, нажмите «Пройти проверку» (около 3–4 минут, машину не трогать), затем «Сохранить журнал» и пришлите файл в чат Claude.</div>
     <div class="field"><button id="btnCheck">Пройти проверку</button><button class="ghost" id="btnSlogSave">Сохранить журнал</button><button class="ghost" id="btnSlogClear">Очистить</button></div>
+    <div class="field"><button class="ghost" id="btnNis">Исследование датчиков Nissan (≈4 мин)</button></div>
     <div class="sub" id="slogStep"></div>
     <div class="sub" id="slogCount">Записей в журнале: 0</div>
   </section>
@@ -305,7 +306,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.40</footer>
+  <footer>Прототип v0.41</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1063,12 +1064,17 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   var slog = (function () { try { return JSON.parse(localStorage.getItem("obdSlog") || "[]"); } catch (e) { return []; } })(), slogT = null;
   function slogPersist() { if (slogT) return; slogT = setTimeout(function () { slogT = null; try { localStorage.setItem("obdSlog", JSON.stringify(slog.slice(-8000))); } catch (e) {} }, 1500); }
   function slogAdd(t) { var d = new Date(); slog.push(("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2) + "." + ("00" + d.getMilliseconds()).slice(-3) + " " + t); if (slog.length > 30000) slog.splice(0, 5000); slogPersist(); var c = $("#slogCount"); if (c) c.textContent = "Записей в журнале: " + slog.length; }
+  var slogQuiet = false;
   function tapLink(L) {
     if (L.__tapped) return; L.__tapped = true;
     var orig = L.send;
     L.send = function (cmd, t) {
-      var t0 = Date.now(); slogAdd("> " + cmd);
-      return orig.call(this, cmd, t).then(function (r) { slogAdd("< " + String(r).replace(/[\r\n]+/g, " | ").replace(/>\s*$/, "").trim() + "  [" + (Date.now() - t0) + " мс]"); return r; },
+      var t0 = Date.now(); if (!slogQuiet) slogAdd("> " + cmd);
+      return orig.call(this, cmd, t).then(function (r) {
+        var txt = String(r).replace(/[\r\n]+/g, " | ").replace(/>\s*$/, "").trim();
+        if (slogQuiet) { if (!/^7F\s?22|NO DATA/.test(txt)) slogAdd(cmd + " → " + txt); }
+        else slogAdd("< " + txt + "  [" + (Date.now() - t0) + " мс]");
+        return r; },
         function (e) { slogAdd("! " + cmd + ": " + (e && e.message || e)); throw e; });
     };
   }
@@ -1107,6 +1113,59 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     }
     await restoreHdr(L);
   }
+  // Research for ECUs without standard OBD data (Nissan Consult over CAN, KWP2000 service 22 in session 10C0).
+  async function nissanResearch() {
+    if (!link) { showNotice("Сначала подключите адаптер, двигатель должен работать."); return; }
+    var L = link, st = $("#slogStep"), btn = $("#btnNis"); btn.disabled = true; research.busy = true;
+    var r = function (c, t) { return L.send(c, t || 2500).then(function (x) { return String(x); }, function () { return "ERR"; }); };
+    var pos = function (x, sid) { return clean(x).indexOf(sid) === 0; };
+    try {
+      await new Promise(function (res) { setTimeout(res, 800); });
+      slogAdd("=== ИССЛЕДОВАНИЕ NISSAN: начало ===");
+      await r("ATST32"); await r("ATAT1");
+      var units = [["7E0", "7E8"], ["7E1", "7E9"]], found = {};
+      for (var u = 0; u < units.length; u++) {
+        var id = units[u][0]; found[id] = [];
+        st.textContent = "Блок " + id + ": ошибки и служебные команды…";
+        await r("ATSH" + id); await r("ATCRA" + units[u][1]);
+        slogAdd("--- блок " + id + " ---");
+        var pre = ["03", "10C0", "17FF00", "1300", "1800FF00", "1802FF00", "12", "2101", "2102", "2181", "2183"];
+        for (var i = 0; i < pre.length; i++) await r(pre[i]);
+        await r("10C0");
+        slogAdd("(поиск данных: записываю только положительные ответы)"); slogQuiet = true;
+        var ranges = [0x1000, 0x1100, 0x1200, 0x1300];
+        for (var g = 0; g < ranges.length; g++) {
+          for (var d = ranges[g]; d < ranges[g] + 0x100; d++) {
+            if ((d & 0x3F) === 0) st.textContent = "Блок " + id + ": ищу данные " + d.toString(16).toUpperCase() + "… (не трогайте машину)";
+            var cmd = "22" + d.toString(16).toUpperCase(), x = await r(cmd, 1500);
+            if (/7F2280/.test(clean(x))) { await r("10C0"); x = await r(cmd, 1500); }
+            if (pos(x, "62")) found[id].push(cmd);
+          }
+        }
+        slogQuiet = false;
+        slogAdd("блок " + id + ": найдено данных " + found[id].length + ": " + found[id].join(" "));
+      }
+      var all = []; units.forEach(function (u2) { found[u2[0]].forEach(function (c) { all.push([u2, c]); }); });
+      if (all.length) {
+        slogAdd("=== ЗАПИСЬ ЗНАЧЕНИЙ: холостой → 2500 об/мин → холостой ==="); slogQuiet = true;
+        var t0 = Date.now(), cur = "";
+        while (Date.now() - t0 < 45000) {
+          var sec = Math.round((Date.now() - t0) / 1000), phase = sec < 15 ? "Холостой ход: не нажимайте газ" : sec < 30 ? "Нажмите газ и держите около 2500 об/мин" : "Отпустите газ";
+          st.textContent = phase + " (" + sec + " из 45 с)";
+          if (phase !== cur) { cur = phase; slogAdd("ФАЗА: " + phase); }
+          for (var k = 0; k < all.length; k++) {
+            var un = all[k][0];
+            if (k === 0 || all[k - 1][0] !== un) { await r("ATSH" + un[0]); await r("ATCRA" + un[1]); await r("10C0"); }
+            await r(all[k][1], 1500);
+          }
+        }
+      }
+      slogQuiet = false; slogAdd("=== ИССЛЕДОВАНИЕ NISSAN: конец ===");
+      st.textContent = "Готово. Нажмите «Сохранить журнал» → «Скопировать» и пришлите в чат Claude.";
+    } catch (e) { slogAdd("! исследование: " + (e && e.message || e)); st.textContent = "Прервалось: " + esc(String(e && e.message || e)) + ". Сохраните журнал."; }
+    finally { slogQuiet = false; try { await L.send("1081", 2000); await restoreHdr(L); } catch (e) {} research.busy = false; btn.disabled = false; }
+  }
+  $("#btnNis").addEventListener("click", nissanResearch);
   async function autoCheck() {
     if (!link) { showNotice("Сначала подключите адаптер и включите зажигание."); return; }
     var b = $("#btnCheck"); b.disabled = true;
