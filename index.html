@@ -307,7 +307,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.44</footer>
+  <footer>Прототип v0.45</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -382,6 +382,10 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         el.className = "tile"; return;
       }
       if (t.k === "cvt") el.hidden = car.cvt === "no";
+      else el.hidden = NIS && ["load", "stft", "ltft", "fuel"].indexOf(t.k) >= 0;
+      el.style.display = el.hidden ? "none" : "";
+      if (t.k === "throttle") { var lEl = el.querySelector(".l"); if (lEl) lEl.textContent = NIS ? "Педаль газа" : t.l; }
+      if (el.hidden) return;
       if (v == null || isNaN(v)) { vEl.textContent = "—"; el.className = "tile"; return; }
       vEl.textContent = v.toFixed(t.d);
       el.className = "tile " + (t.st ? t.st(v, s) : "");
@@ -1520,6 +1524,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   /* ---------- Where to look (3D, Altima 2.5 QR25DE) ---------- */
   var LOC = {
     crank: { n: "Датчик коленвала", xray: ["block"], w: "Задняя стенка двигателя (со стороны салона), у стыка с вариатором. Ориентир: стартер, толстый цилиндр с силовым проводом. Датчик ниже стартера, вкручен в блок и «смотрит» на зубья сигнального диска коленвала внутри. Держится на одном болте 10 мм, от разъёма провод уходит вверх к жгуту. Удобнее подойти снизу, с ямы.", c: "Разъём и защёлку, окисление и грязь, масло на датчике, перетёртые или оплавленные провода (рядом выхлоп), крепление болта. Это главный ваш код: от него зависят P0725 и, возможно, P0744. Если проводка целая, а код возвращается после очистки, датчик меняют; подбирайте его по VIN.", v: [-2.75, 0.05, 5.6] },
+    engsig: { n: "Датчик коленвала → сигнал оборотов", as: "crank", xray: ["block"], w: "Блок вариатора сам обороты двигателя не измеряет: он получает их от блока двигателя по шине CAN, а тот берёт их от датчика коленвала. Поэтому подсвечен датчик коленвала: задняя стенка двигателя, у стыка с вариатором, ниже стартера (толстый цилиндр с силовым проводом).", c: "У вас вместе с P0725 стоит P0335 (датчик коленвала), значит P0725 почти наверняка его следствие. Сначала устраните P0335: разъём, провода, датчик. Потом сотрите коды и проездитесь. Если P0725 вернётся один, без P0335, проверьте разъём вариатора и связь блоков по шине CAN: это уже работа для сервиса.", v: [-2.75, 0.05, 5.6] },
     cam: { n: "Датчик распредвала", w: "Задняя сторона головки блока, ближе к вариатору. Виден сверху, если заглянуть за двигатель.", c: "Разъём, следы масла на датчике, проводку.", v: [-2.5, 0.75, 5.5] },
     knock: { n: "Датчик детонации", xray: ["intake"], w: "Спереди двигателя, со стороны радиатора: на блоке цилиндров под впускным коллектором, примерно посередине. Сверху его не видно, коллектор закрывает полностью. Держится на одном болте, от него идёт короткий жгут с разъёмом.", c: "«Высокий сигнал» чаще всего даёт проводка: разъём и короткий жгут датчика. У вас вместе с ним стоят P0335 и другие ошибки цепей, поэтому сначала проверьте массы двигателя и общий жгут. Для доступа к датчику снимают впускной коллектор. Датчик меняют вместе с коротким жгутом, прокладки коллектора ставят новые.", v: [0.3, 0.12, 5.2] },
     pspress: { n: "Датчик давления ГУР", w: "Правая (пассажирская) сторона мотора, спереди, у ремня. Найдите бачок ГУР с жёлтой крышкой, под ним насос со шкивом. От насоса вниз к рулевой рейке идёт толстая металлическая трубка, и датчик вкручен прямо в неё, рядом с насосом. К датчику подходит разъём с проводом.", c: "Разъём датчика (защёлка, окисление), провод (не перетёрся ли о ремень или трубку), подтёки жидкости вокруг датчика, уровень в бачке.", v: [1.15, 0.3, 6.2] },
@@ -1537,7 +1542,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     fuelcap: { n: "Крышка бензобака", w: "Сзади машины, лючок бензобака.", c: "Закрыта ли крышка до щелчка, цел ли уплотнитель. После этого ошибка может уйти сама через несколько поездок.", none: true }
   };
   var CODE_LOC = {
-    P0335: "crank", P0725: "crank", P0340: "cam", P0325: "knock", P0327: "knock", P0328: "knock", P0550: "pspress",
+    P0335: "crank", P0725: "engsig", P0340: "cam", P0325: "knock", P0327: "knock", P0328: "knock", P0550: "pspress",
     P0300: "coils", P0301: "coils", P0302: "coils", P0303: "coils", P0304: "coils",
     P0133: "af1", P0135: "af1", P0137: "o2r", P0138: "o2r", P0141: "o2r", P0420: "cat",
     P0101: "maf", P0102: "maf", P0113: "maf", P0171: "maf", P0172: "maf",
@@ -1659,9 +1664,10 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   var ALT_CTX = {
       pspress: [{ t: "Насос ГУР", p: [2.2, 1.85, 1.35] }, { t: "Бачок ГУР", p: [2.9, 2.95, 1.65] }, { t: "Трубка высокого давления", p: [2.85, -0.15, 1.15] }, { t: "Ремень", p: [2.75, 0.85, 0.15] }, { t: "Рулевая рейка", p: [0.3, -0.75, -1.95] }, { t: "Разъём", p: [2.7, 1.25, 2.35] }],
       vss: [{ t: "ABS, левое колесо", p: [-2.75, -0.5, 1.9], hot: true }, { t: "ABS, правое колесо", p: [3.05, 1.35, 2.1], hot: true }, { t: "Датчик вариатора", p: [-1.6, 1.15, 1.2], hot: true }, { t: "Приборка", p: [-2.2, 3.1, -2.85], hot: true }, { t: "ЭБУ сравнивает", p: [-0.4, 4.1, -1.6] }, { t: "Сигнал 2: вариатор", p: [-2.75, 2.2, 0.0] }],
-      tcc: [{ t: "Клапан блокировки (внутри)", p: [-1.0, -0.3, 0.95], hot: true }, { t: "Разъём вариатора", p: [-1.0, 2.4, -0.3], hot: true }, { t: "Гидротрансформатор", p: [0.3, 1.45, 0.95] }, { t: "Гидроблок", p: [-2.25, 0.5, 1.0] }, { t: "Поддон", p: [-2.3, -0.2, 0.7] }],
+      tcc: [{ t: "Клапан блокировки (внутри)", p: [-1.0, -0.3, 0.95], hot: true }, { t: "Разъём вариатора", p: [-1.0, 2.4, -0.3], hot: true }, { t: "Гидротрансформатор", p: [0.3, 1.45, 0.95] }, { t: "Гидроблок", p: [-2.3, 1.15, 1.2] }, { t: "Поддон", p: [-2.3, -0.2, 0.7] }],
       knock: [{ t: "Впускной коллектор (снимают)", p: [1.2, 2.55, 1.65] }, { t: "Разъём и жгут датчика", p: [2.35, 1.2, 1.4] } ],
       crank: [{ t: "Стартер (ориентир)", p: [-0.75, 1.62, -1.25] }, { t: "Разъём и провод", p: [0.75, 0.25, -1.45] }, { t: "Сигнальный диск (внутри)", p: [0.6, 1.3, -0.8] }],
+      engsig: [{ t: "Стартер (ориентир)", p: [-0.75, 1.62, -1.25] }, { t: "Разъём и провод", p: [0.75, 0.25, -1.45] }, { t: "Сигнальный диск (внутри)", p: [0.6, 1.3, -0.8] }],
       steer: [{ t: "MAIN · RES/+ · SET/− · CANCEL", p: [-1.12, 2.43, -3.42] }, { t: "Кнопки магнитолы", p: [-1.92, 2.0, -3.42] }, { t: "Подушка (прозрачная)", p: [-1.5, 2.62, -3.42] }, { t: "Шлейф руля (спираль)", p: [-1.5, 1.55, -3.25] }]
   };
   /* ---------- Chevrolet / Ravon 1.5 B15D2 (Cobalt, Gentra, Nexia R3) ---------- */
@@ -2072,7 +2078,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var view = { th: 2.45, ph: 0.35, rad: 8 }, goal = { th: 2.45, ph: 0.35, rad: 8 }, spin = false, cur = null;
     function setBtn(id) { ["lvPart", "lvTop", "lvBelow"].forEach(function (k) { $("#" + k).classList.toggle("on", k === id); }); }
     function center(k) { sc.updateMatrixWorld(true); var c = new THREE.Vector3(); parts[k].forEach(function (m) { c.add(m.getWorldPosition(new THREE.Vector3())); }); return c.divideScalar(parts[k].length); }
-    function partView() { var v = M.LOC[cur].v; goal.th = -v[0]; goal.ph = v[1]; goal.rad = v[2]; tGoal.copy(center(cur)); }
+    function partView() { var v = M.LOC[cur].v; goal.th = -v[0]; goal.ph = v[1]; goal.rad = v[2]; tGoal.copy(center(M.LOC[cur].as || cur)); }
     function bindBtns() {
     $("#lvPart").onclick = function () { if (cur) partView(); spin = false; $("#lvSpin").classList.remove("on"); setBtn("lvPart"); };
     $("#lvTop").onclick = function () { goal.th = 1.2; goal.ph = 1.3; goal.rad = 9.5; tGoal.set(-0.4, 1, -0.3); spin = false; $("#lvSpin").classList.remove("on"); setBtn("lvTop"); };
@@ -2123,9 +2129,10 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         (M.LOC[key].xray || []).forEach(function (k) { (parts[k] || []).forEach(function (m) { m.material.transparent = true; m.material.opacity = 0.22; m.material.depthWrite = false; }); });
         cur = key;
         sigLines.forEach(function (m) { m.visible = key === (M.sigKey || "vss"); });
-        parts[key].forEach(function (m) { m.material.color.setHex(0xff5d63); m.material.emissive.setHex(0x661015); });
-        var p = center(key);
-        setRings(M.LOC[key].multi ? parts[key].map(function (m) { return m.getWorldPosition(new THREE.Vector3()); }) : [p]); var ho = (M.hotOff || {})[key] || [0.45, 0]; hotV.set(p.x, p.y - ho[0], p.z + ho[1]); hot.textContent = M.LOC[key].n;
+        var mk = M.LOC[key].as || key;
+        parts[mk].forEach(function (m) { m.material.color.setHex(0xff5d63); m.material.emissive.setHex(0x661015); });
+        var p = center(mk);
+        setRings(M.LOC[key].multi ? parts[mk].map(function (m) { return m.getWorldPosition(new THREE.Vector3()); }) : [p]); var ho = (M.hotOff || {})[key] || [0.45, 0]; hotV.set(p.x, p.y - ho[0], p.z + ho[1]); hot.textContent = M.LOC[key].n;
         W = host.clientWidth; H = host.clientHeight; r.setSize(W, H); cam.aspect = W / H; cam.updateProjectionMatrix();
         partView(); setBtn("lvPart"); spin = false; $("#lvSpin").classList.remove("on");
       }
