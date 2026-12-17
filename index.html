@@ -250,13 +250,14 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
 
   <section class="card" id="slogCard">
-    <h2>Журнал для разбора</h2>
+    <details id="slogDet"><summary style="cursor:pointer;font-weight:600">Журнал для разбора (для Claude)</summary>
     <div class="sub">Записывает весь обмен с адаптером. Включите зажигание, подключите адаптер, нажмите «Пройти проверку» (около 3–4 минут, машину не трогать), затем «Сохранить журнал» и пришлите файл в чат Claude.</div>
     <div class="field"><button id="btnCheck">Пройти проверку</button><button class="ghost" id="btnSlogSave">Сохранить журнал</button><button class="ghost" id="btnSlogClear">Очистить</button></div>
     <div class="field"><button class="ghost" id="btnNis">Исследование датчиков Nissan (≈4 мин)</button></div>
     <div class="field"><button class="ghost" id="btnNisTrip">Поездка: найти датчик скорости</button></div>
     <div class="sub" id="slogStep"></div>
     <div class="sub" id="slogCount">Записей в журнале: 0</div>
+    </details>
   </section>
   <section class="card" id="setCard">
     <h2>Настройки</h2>
@@ -307,7 +308,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.45</footer>
+  <footer>Прототип v0.46</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -723,6 +724,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       NIS = await nisDetect(L);
       if (NIS) {
         slogAdd("режим Nissan: данные через службу 22 в сеансе 10C0");
+        $("#btnDeep").parentNode.style.display = "none";
         showNotice(null);
         $("#pids").textContent = "Nissan (служебный режим): скорость, обороты, педаль газа, температура, напряжение, расход воздуха, воздух на впуске";
         await afterConnect(L);
@@ -1049,7 +1051,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   async function restoreHdr(L) { await L.send("ATSH" + OBD_HDR, 2000); await L.send(OBD_HDR === "7DF" ? "ATCRA" : "ATCRA7E8", 2000); }
   function okReply(r) { var c = clean(String(r || "")); return /4100[0-9A-F]{8}/.test(c); }
   async function findProtocol(L) {
-    OBD_HDR = "7DF"; NIS = false;
+    OBD_HDR = "7DF"; NIS = false; $("#btnDeep").parentNode.style.display = "";
     var key = "obdProto", saved = lsGet(key, null), order = ["0", "6", "7", "8", "9", "3", "4", "5", "1", "2"];
     if (saved) order = [saved].concat(order.filter(function (p) { return p !== saved; }));
     for (var i = 0; i < order.length; i++) {
@@ -2406,9 +2408,28 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   var MY_VIN = "", MYC = "ABCDEFGHJKLMNPRSTVWXY";
   var WMI = { "1N4": "Nissan", "1N6": "Nissan", "3N1": "Nissan", "5N1": "Nissan", "JN1": "Nissan", "JN8": "Nissan", "LGX": "BYD", "LC0": "BYD", "NTH": "BYD", "XWB": "Chevrolet (UzAuto)", "XWF": "Chevrolet (UzAuto)", "KMH": "Hyundai", "KNA": "Kia", "JTD": "Toyota", "JTM": "Toyota", "WVW": "Volkswagen" };
   function vinYear(v) { var c = v.charAt(9); if (/[1-9]/.test(c)) return 2000 + +c; var i = MYC.indexOf(c); return i >= 0 ? 2010 + i : null; }
-  function carVin() { return lsGet("obdVin", null) || MY_VIN; }
+  function carVin() { return lsGet("obdVinUser", null) || lsGet("obdVin", null) || MY_VIN; }
   function carName() { var v = carVin(); if (!v) return "Машина"; var md = /^1N4A[LB]/.test(v) ? "Nissan Altima" + (v.charAt(7) === "D" ? " 2.5" : "") : /^NTHC/.test(v) ? "BYD Song PLUS DM-i" : (WMI[v.slice(0, 3)] || "Автомобиль"); return md + (vinYear(v) ? " · " + vinYear(v) : ""); }
-  function renderCar() { var v = carVin(); $("#carLine").innerHTML = v ? "<b>" + esc(carName()) + "</b> · VIN " + esc(v) : "Модель и VIN определятся при подключении"; }
+  function renderCar() {
+    var v = carVin(), ecu = lsGet("obdVin", null), user = lsGet("obdVinUser", null);
+    $("#carLine").innerHTML = (v ? "<b>" + esc(carName()) + "</b> · VIN " + esc(v) : "Модель и VIN определятся при подключении") +
+      ' <a href="#" id="vinEdit" style="color:var(--accent,#4fc3ff);margin-left:6px">изменить</a>' +
+      (user && ecu && user !== ecu ? '<div class="sub" style="margin-top:4px">Блок двигателя сообщает другой VIN: ' + esc(ecu) + ' (блок могли заменить).</div>' : "");
+  }
+  document.addEventListener("click", function (e) {
+    if (!e.target || e.target.id !== "vinEdit") return;
+    e.preventDefault();
+    var cl = $("#carLine");
+    cl.innerHTML = '<div class="field" style="margin:0"><input id="vinIn" maxlength="17" autocapitalize="characters" placeholder="VIN из техпаспорта (17 знаков)" style="flex:1;min-width:0;text-transform:uppercase"><button id="vinOk">Сохранить</button><button class="ghost" id="vinNo">Отмена</button></div><div class="sub" id="vinMsg">Оставьте пустым, чтобы брать VIN из блока машины.</div>';
+    $("#vinIn").value = lsGet("obdVinUser", "") || "";
+    $("#vinNo").onclick = function () { renderCar(); };
+    $("#vinOk").onclick = function () {
+      var v = $("#vinIn").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (v && !/^[A-HJ-NPR-Z0-9]{17}$/.test(v)) { $("#vinMsg").textContent = "VIN должен быть из 17 знаков (без букв I, O, Q)."; return; }
+      if (v) lsSet("obdVinUser", v); else { try { localStorage.removeItem("obdVinUser"); } catch (x) {} }
+      renderCar(); try { renderSvc && renderSvc(); } catch (x) {}
+    };
+  });
 
   /* ---------- Money and service ---------- */
   function fmtKm(n) { return Math.round(n).toLocaleString("ru-RU") + " км"; }
