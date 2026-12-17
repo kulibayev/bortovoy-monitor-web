@@ -307,7 +307,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.43</footer>
+  <footer>Прототип v0.44</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -719,15 +719,14 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       NIS = await nisDetect(L);
       if (NIS) {
         slogAdd("режим Nissan: данные через службу 22 в сеансе 10C0");
-        gpsStart();
         showNotice(null);
-        $("#pids").textContent = "Nissan (служебный режим): обороты, температура, напряжение, расход воздуха, воздух на впуске; скорость — по GPS телефона";
+        $("#pids").textContent = "Nissan (служебный режим): скорость, обороты, педаль газа, температура, напряжение, расход воздуха, воздух на впуске";
         await afterConnect(L);
         var sN = {}, nN = 0, failN = 0;
         while (my === session) {
           while (research.busy && my === session) await new Promise(function (r) { setTimeout(r, 300); });
           for (var q = 0; q < NIS_DID.length && my === session; q++) {
-            if (q > 0 && nN % 4 !== 0) break;
+            if (q > 2 && nN % 4 !== 0) break;
             try { var bq = await nisRead(L, NIS_DID[q].d); if (bq) { sN[NIS_DID[q].k] = NIS_DID[q].f(bq); failN = 0; } else if (++failN > 8) throw new Error("блок двигателя перестал отвечать"); } catch (e) { if (++failN > 8) throw e; }
           }
           nN++;
@@ -736,7 +735,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
           if (car.cvt !== "no" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ctN = await readCvt(L); if (ctN != null) sN.cvt = ctN; try { await L.send("10C0", 2000); } catch (e) {} }
           if (Date.now() - car.lastMil > 120000) { car.lastMil = Date.now(); try { await readDtcReal(true); } catch (e) {} }
           if (NIS_TRACE && my === session) { try { await nisTraceStep(L, sN); } catch (e) {} }
-          if (my === session) onSample(Object.assign({}, sN, { speed: gpsSpeed() }));
+          if (my === session) onSample(Object.assign({}, sN, { speed: sN.speed != null ? sN.speed : gpsSpeed() }));
         }
         return;
       }
@@ -820,6 +819,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   var NIS = false;
   var NIS_DID = [
     { d: "1201", k: "rpm", f: function (b) { return (b[0] * 256 + b[1]) * 12.5; } },
+    { d: "1102", k: "speed", f: function (b) { return b[0] * 2; } },
+    { d: "120D", k: "throttle", f: function (b) { var mv = (b[0] * 256 + b[1]) * 5; return Math.max(0, Math.min(100, (mv - 770) / (4300 - 770) * 100)); } },
     { d: "1101", k: "coolant", f: function (b) { return b[0] - 50; } },
     { d: "1103", k: "volt", f: function (b) { return b[0] * 0.08; } },
     { d: "1209", k: "maf", f: function (b) { return (b[0] * 256 + b[1]) / 100; } },
