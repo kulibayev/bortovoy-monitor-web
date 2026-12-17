@@ -254,6 +254,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <div class="sub">Записывает весь обмен с адаптером. Включите зажигание, подключите адаптер, нажмите «Пройти проверку» (около 3–4 минут, машину не трогать), затем «Сохранить журнал» и пришлите файл в чат Claude.</div>
     <div class="field"><button id="btnCheck">Пройти проверку</button><button class="ghost" id="btnSlogSave">Сохранить журнал</button><button class="ghost" id="btnSlogClear">Очистить</button></div>
     <div class="field"><button class="ghost" id="btnNis">Исследование датчиков Nissan (≈4 мин)</button></div>
+    <div class="field"><button class="ghost" id="btnNisTrip">Поездка: найти датчик скорости</button></div>
     <div class="sub" id="slogStep"></div>
     <div class="sub" id="slogCount">Записей в журнале: 0</div>
   </section>
@@ -306,7 +307,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.42</footer>
+  <footer>Прототип v0.43</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -718,8 +719,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       NIS = await nisDetect(L);
       if (NIS) {
         slogAdd("режим Nissan: данные через службу 22 в сеансе 10C0");
+        gpsStart();
         showNotice(null);
-        $("#pids").textContent = "Nissan (служебный режим): обороты, температура, напряжение, расход воздуха";
+        $("#pids").textContent = "Nissan (служебный режим): обороты, температура, напряжение, расход воздуха, воздух на впуске; скорость — по GPS телефона";
         await afterConnect(L);
         var sN = {}, nN = 0, failN = 0;
         while (my === session) {
@@ -733,7 +735,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
           if (sN.rpm > 300) { batStarted(); engineStarted(); }
           if (car.cvt !== "no" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ctN = await readCvt(L); if (ctN != null) sN.cvt = ctN; try { await L.send("10C0", 2000); } catch (e) {} }
           if (Date.now() - car.lastMil > 120000) { car.lastMil = Date.now(); try { await readDtcReal(true); } catch (e) {} }
-          if (my === session) onSample(Object.assign({ speed: null }, sN));
+          if (NIS_TRACE && my === session) { try { await nisTraceStep(L, sN); } catch (e) {} }
+          if (my === session) onSample(Object.assign({}, sN, { speed: gpsSpeed() }));
         }
         return;
       }
@@ -819,8 +822,37 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     { d: "1201", k: "rpm", f: function (b) { return (b[0] * 256 + b[1]) * 12.5; } },
     { d: "1101", k: "coolant", f: function (b) { return b[0] - 50; } },
     { d: "1103", k: "volt", f: function (b) { return b[0] * 0.08; } },
-    { d: "1209", k: "maf", f: function (b) { return (b[0] * 256 + b[1]) / 100; } }
+    { d: "1209", k: "maf", f: function (b) { return (b[0] * 256 + b[1]) / 100; } },
+    { d: "1106", k: "iat", f: function (b) { return b[0] - 50; } }
   ];
+  /* GPS speed: used while the car's own speed is unknown, and as a reference for finding it */
+  var gps = { v: null, t: 0, on: false, last: null };
+  function gpsStart() {
+    if (gps.on || !navigator.geolocation) return; gps.on = true;
+    try {
+      navigator.geolocation.watchPosition(function (p) {
+        var c = p.coords, v = (c.speed != null && c.speed >= 0) ? c.speed * 3.6 : null;
+        if (v == null && gps.last) { var dt = (p.timestamp - gps.last.t) / 1000; if (dt > 0.5) { var R = 6371000, la = (c.latitude - gps.last.la) * Math.PI / 180, lo = (c.longitude - gps.last.lo) * Math.PI / 180 * Math.cos(c.latitude * Math.PI / 180); v = Math.sqrt(la * la + lo * lo) * R / dt * 3.6; } }
+        gps.last = { t: p.timestamp, la: c.latitude, lo: c.longitude };
+        if (v != null) { gps.v = v < 2 ? 0 : v; gps.t = Date.now(); }
+      }, function (e) { slogAdd("GPS: " + (e && e.message || "нет доступа")); gps.on = false; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+    } catch (e) { gps.on = false; }
+  }
+  function gpsSpeed() { return gps.v != null && Date.now() - gps.t < 6000 ? gps.v : null; }
+  var NIS_TRACE = false, slogOff = false;
+  var NIS_CAND = ["1102","1106","1107","1114","1117","111A","111E","1135","1138","113A","113C","1159","1203","1204","1206","1208","120D","120E","120F","1210","1218","1219","121A","1223","122A","1246","1248"];
+  async function nisTraceStep(L, s) {
+    var parts = [];
+    slogOff = true;
+    try {
+      for (var i = 0; i < NIS_CAND.length; i++) { var b = await nisRead(L, NIS_CAND[i]); parts.push(NIS_CAND[i] + "=" + (b ? b.map(function (x) { return ("0" + x.toString(16).toUpperCase()).slice(-2); }).join("") : "-")); }
+      var cv = ""; try { await L.send("ATSH7E1", 2000); await L.send("ATCRA7E9", 2000); await L.send("10C0", 2000); var cb = isoBytes(String(await L.send("2101", 3000)), "6101"); if (cb) cv = cb.slice(0, 32).map(function (x) { return ("0" + x.toString(16).toUpperCase()).slice(-2); }).join(""); } catch (e) {}
+      try { await restoreHdr(L); await L.send("10C0", 2000); } catch (e) {}
+      if (cv) parts.push("CVT=" + cv);
+    } finally { slogOff = false; }
+    var g = gpsSpeed();
+    slogAdd("ПОЕЗДКА GPS=" + (g == null ? "нет" : g.toFixed(1)) + " об=" + Math.round(s.rpm || 0) + " | " + parts.join(" "));
+  }
   async function nisRead(L, did) {
     var c = clean(String(await L.send("22" + did, 2000)));
     if (/^7F22(80|7F)/.test(c)) { await L.send("10C0", 2000); c = clean(String(await L.send("22" + did, 2000))); }
@@ -1130,6 +1162,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (L.__tapped) return; L.__tapped = true;
     var orig = L.send;
     L.send = function (cmd, t) {
+      if (slogOff) return orig.call(this, cmd, t);
       var t0 = Date.now(); if (!slogQuiet) slogAdd("> " + cmd);
       return orig.call(this, cmd, t).then(function (r) {
         var txt = String(r).replace(/[\r\n]+/g, " | ").replace(/>\s*$/, "").trim();
@@ -1226,6 +1259,13 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     } catch (e) { slogAdd("! исследование: " + (e && e.message || e)); st.textContent = "Прервалось: " + esc(String(e && e.message || e)) + ". Сохраните журнал."; }
     finally { slogQuiet = false; try { await L.send("1081", 2000); await restoreHdr(L); } catch (e) {} research.busy = false; btn.disabled = false; }
   }
+  $("#btnNisTrip").addEventListener("click", function () {
+    if (!link || !NIS) { showNotice("Сначала подключитесь к Nissan с заведённым мотором."); return; }
+    NIS_TRACE = !NIS_TRACE; gpsStart();
+    this.textContent = NIS_TRACE ? "Остановить запись поездки" : "Поездка: найти датчик скорости";
+    slogAdd(NIS_TRACE ? "=== ЗАПИСЬ ПОЕЗДКИ: начало (каждые ~2 с значения + скорость GPS) ===" : "=== ЗАПИСЬ ПОЕЗДКИ: конец ===");
+    $("#slogStep").textContent = NIS_TRACE ? "Идёт запись поездки. Езжайте 3–5 минут с разной скоростью (стоянка, 20, 40, 60 км/ч), затем нажмите «Остановить» и «Сохранить журнал»." : "Запись поездки остановлена. Нажмите «Сохранить журнал» и пришлите файл.";
+  });
   $("#btnNis").addEventListener("click", nissanResearch);
   async function autoCheck() {
     if (!link) { showNotice("Сначала подключите адаптер и включите зажигание."); return; }
