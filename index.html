@@ -308,7 +308,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>Прототип v0.46</footer>
+  <footer>Бортовой монитор · Прототип v0.47<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1180,7 +1180,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     };
   }
   async function slogSave() {
-    var head = ["Бортовой монитор " + ($("footer").textContent || ""), "Машина: " + carName() + ", VIN " + (carVin() || "нет") + ", тип: " + carType(), "Протокол: " + (link && link.protocol || "—"), "Устройство: " + navigator.userAgent, ""];
+    var head = ["Бортовой монитор Прототип " + ((($("footer").textContent || "").match(/v[\d.]+/) || [""])[0]), "Машина: " + carName() + ", VIN " + (carVin() || "нет") + ", тип: " + carType(), "Протокол: " + (link && link.protocol || "—"), "Устройство: " + navigator.userAgent, ""];
     var txt = head.concat(slog).join("\n"), name = "obd-log-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".txt";
     var FS = window.capacitorFilesystem, SH = window.capacitorShare;
     if (NATIVE && FS && SH) { try { var r = await FS.Filesystem.writeFile({ path: name, data: txt, directory: FS.Directory.Cache, encoding: FS.Encoding.UTF8 }); await SH.Share.share({ title: name, url: r.uri, dialogTitle: "Отправить журнал" }); return; } catch (e) {} }
@@ -2565,6 +2565,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var due = svcState().filter(function (x) { return x.lvl === "warn" || x.lvl === "crit"; });
     if (due.length) out.push("Пора менять: " + due.map(function (x) { return x.it.n + " (" + x.txt + ")"; }).join("; "));
     if (tr.length) { var q = tr[0]; out.push("Последняя поездка " + fmtDate(q.start) + ": " + q.dist.toFixed(1) + " км" + (q.maxCool != null ? ", ОЖ до " + q.maxCool + " °C" : "")); }
+    out.push("—\nБортовой монитор · Product by Kulibaev (Instagram, Telegram: nuriddinkulibaev)");
     return out.join("\n");
   }
   $("#btnReport").addEventListener("click", async function () {
