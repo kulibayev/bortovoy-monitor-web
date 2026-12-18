@@ -316,7 +316,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.49<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.50<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1115,6 +1115,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var B = BLEX.BleClient, self = this; this.id = id;
     await bleInit();
     await B.connect(id, function () { if (self.onclose) self.onclose(); }, { timeout: 15000 });
+    try { if (B.requestConnectionPriority) await B.requestConnectionPriority(id, 1); } catch (e) {}
     var svcs = await B.getServices(id), best = null;
     svcs.forEach(function (sv) {
       var rx = null, tx = null;
