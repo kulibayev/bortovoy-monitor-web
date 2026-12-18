@@ -320,7 +320,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.53<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.54<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -723,8 +723,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     return sup;
   }
   async function realLoop(L, my) {
-    var sup = {}, n = 0, fails = 0;
-    sup = await readSupported(L);
+    var sup = {}, n = 0, fails = 0, quick = false;
+    quick = QUICK_NIS; QUICK_NIS = false;
+    if (!quick) sup = await readSupported(L);
     var list = Object.keys(sup).map(function (x) { return ("0" + (+x).toString(16)).slice(-2).toUpperCase(); });
     $("#pids").textContent = list.join(" ") || "ничего не получено";
     $("#pidBox").hidden = false;
@@ -733,8 +734,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (!useFast.length && !useSlow.length) {
       slogAdd("стандартные датчики OBD (режим 01) не поддерживаются, работаю без них");
       showNotice("Блок двигателя этой машины не отдаёт стандартные датчики OBD. Ошибки и напряжение читаю. Чтобы подключить датчики Nissan, нажмите «Пройти проверку» в «Журнале для разбора» и пришлите журнал.");
-      NIS = await nisDetect(L);
+      NIS = quick || await nisDetect(L);
       if (NIS) {
+        lsSet("obdNisFast", 1);
         slogAdd("режим Nissan: данные через службу 22 в сеансе 10C0");
         $("#btnDeep").parentNode.style.display = "none";
         showNotice(null);
@@ -878,6 +880,18 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var k = c.indexOf("62" + did); if (k < 0) return null;
     var h = c.slice(k + 6), b = []; for (var i = 0; i + 1 < h.length; i += 2) b.push(parseInt(h.substr(i, 2), 16));
     return b.length ? b : null;
+  }
+  /* fast reconnect for a car already known to need Nissan mode: skips the protocol search (~15 s → ~2 s) */
+  var QUICK_NIS = false;
+  async function nisQuick(L) {
+    try {
+      slogAdd("быстрое подключение: Nissan, протокол 6, адрес 7E0");
+      for (var c of ["ATSP6", "ATSH7E0", "ATCRA7E8", "ATAT1", "ATST64"]) await L.send(c, 2000);
+      var r = clean(String(await L.send("10C0", 2500)));
+      if (r.indexOf("50C0") < 0) { slogAdd("быстрое подключение не удалось (" + r + "), обычный поиск"); OBD_HDR = "7DF"; return false; }
+      if (!(await nisRead(L, "1201"))) { slogAdd("быстрое подключение: нет данных, обычный поиск"); OBD_HDR = "7DF"; return false; }
+      OBD_HDR = "7E0"; lsSet("obdProto", "6"); return true;
+    } catch (e) { slogAdd("быстрое подключение: " + (e.message || e)); OBD_HDR = "7DF"; return false; }
   }
   async function nisDetect(L) {
     try { await L.send("ATSH7E0", 2000); await L.send("ATCRA7E8", 2000); var r = clean(String(await L.send("10C0", 2000))); if (r.indexOf("50C0") < 0) return false; return !!(await nisRead(L, "1201")); } catch (e) { return false; }
@@ -1115,7 +1129,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var steps = ["ATZ", "ATD", "ATE0", "ATL0", "ATS0", "ATH0", "ATCAF1", "ATAT1", "ATSH7DF", "ATCRA"];
     slogAdd("=== Подключение: " + (name || "адаптер") + " ===");
     for (var i = 0; i < steps.length; i++) await L.send(steps[i], steps[i] === "ATZ" ? 5000 : 3000);
-    await findProtocol(L);
+    NIS = false; QUICK_NIS = false;
+    if (lsGet("obdNisFast", 0)) { setStatus("", "Быстрое подключение…"); QUICK_NIS = await nisQuick(L); }
+    if (!QUICK_NIS) await findProtocol(L);
     setStatus("live", "Подключено: " + (name || "адаптер")); $("#btnStop").disabled = false; $("#btnDtc").disabled = false; $("#btnDeep").disabled = false; $("#btnDeepFull").disabled = false;
     await realLoop(L, my);
   }
