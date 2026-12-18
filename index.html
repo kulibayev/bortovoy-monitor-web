@@ -194,6 +194,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   <section class="card">
     <div class="head-row"><h2>Коды ошибок</h2><div style="display:flex;gap:8px"><button class="ghost" id="btnClearDtc" disabled style="min-height:40px;padding:0 12px">Сбросить</button><button id="btnDtc" disabled style="min-height:40px">Прочитать ошибки</button></div></div>
     <div class="field" style="margin-top:6px"><button class="ghost" id="btnDeep" disabled>Все блоки (глубокое чтение)</button><button class="ghost" id="btnDeepFull" disabled>Найти блоки заново</button></div>
+    <div id="clrBox" hidden style="margin-top:10px;padding:12px;border:1px solid var(--warn,#f0b429);border-radius:12px;background:rgba(240,180,41,.08)"></div>
     <ul class="list" id="dtcList"><li class="empty" style="background:none;padding:0">Подключите адаптер: ошибки прочитаются автоматически.</li></ul>
     <div id="ffBox"></div>
   </section>
@@ -316,7 +317,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.50<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.51<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -573,7 +574,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     P0328: ["Датчик детонации: высокий сигнал", "warn", "Обычно проводка или разъём датчика. Мотор может терять мощность."],
     P0550: ["Датчик давления гидроусилителя руля", "info", "Влияет на холостой ход при повороте руля. Проверьте разъём на трубке ГУР."],
     P0725: ["Коробка не получает сигнал оборотов двигателя", "warn", "Чаще всего следствие P0335: сначала проверьте датчик коленвала."],
-    P0744: ["Блокировка гидротрансформатора не срабатывает", "warn", "Может быть следствием P0725. Затем масло вариатора и разъём коробки."],
+    P0744: ["Блокировка гидротрансформатора не срабатывает", "warn", "Если рядом стоит P0725, сначала устраните её. Иначе начните с замены масла вариатора (Nissan NS-2) и проверки разъёма на коробке."],
     P0740: ["Клапан блокировки гидротрансформатора: цепь", "warn", "Разъём вариатора и проводка к нему."],
     P1564: ["Кнопки круиз-контроля на руле (Nissan)", "info", "Залипшая кнопка или шлейф руля. На езду не влияет, круиз может не работать."],
     P1574: ["Датчик скорости для круиз-контроля (Nissan)", "info", "Блок не получает верную скорость. Проверьте также ошибки ABS и коробки."]
@@ -1519,17 +1520,17 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     logCodes(all);
   }
   async function clearCodes() {
-    if (demo) { renderDtc([], false); renderFreeze(null); $("#btnClearDtc").disabled = true; showNotice("Демо: ошибки сброшены. В настоящей машине код вернётся, если неисправность осталась."); return; }
+    if (demo) { renderDtc([], false); renderFreeze(null); $("#btnClearDtc").disabled = true; clrMsg("Демо: ошибки сброшены. В настоящей машине код вернётся, если неисправность осталась."); return; }
     if (!link) return;
-    showNotice("Сбрасываю ошибки…");
+    clrMsg("Сбрасываю ошибки…");
     try {
       var r = "";
       if (NIS) { for (var u of [["7E0", "7E8"], ["7E1", "7E9"]]) { await link.send("ATSH" + u[0], 2000); await link.send("ATCRA" + u[1], 2000); await link.send("10C0", 2000); r += clean(String(await link.send("14FF00", 8000))); } await restoreHdr(link); await link.send("10C0", 2000); if (r.indexOf("54") < 0) throw new Error(r || "нет ответа"); }
       else { r = clean(await link.send("04", 8000)); if (r.indexOf("44") < 0) throw new Error(r || "нет ответа"); }
       car.milCount = 0;
-      showNotice("Ошибки сброшены. Проверяю ещё раз…");
-      setTimeout(function () { readDtcReal().then(function () { showNotice("Ошибки сброшены. Если неисправность осталась, код вернётся через одну-две поездки."); }); }, 2500);
-    } catch (e) { showNotice("Не удалось сбросить ошибки: " + esc(e.message || e) + ". Попробуйте при включённом зажигании и заглушенном двигателе."); }
+      clrMsg("Ошибки сброшены. Проверяю ещё раз…");
+      setTimeout(function () { readDtcReal().then(function () { clrMsg("Ошибки сброшены. Если неисправность осталась, код вернётся через одну-две поездки."); }); }, 2500);
+    } catch (e) { clrMsg("Не удалось сбросить ошибки: " + esc(e.message || e) + ". Попробуйте при включённом зажигании и заглушенном двигателе."); }
   }
 
   /* ---------- Where to look (3D, Altima 2.5 QR25DE) ---------- */
@@ -2220,9 +2221,16 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       $("#btnClearDtc").disabled = false;
     } else readDtcReal();
   });
+  function clrMsg(html, autoHide) {
+    var b = $("#clrBox"); clearTimeout(clrMsg.t);
+    if (!html) { b.hidden = true; b.innerHTML = ""; return; }
+    b.innerHTML = html; b.hidden = false;
+    try { b.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+    if (autoHide) clrMsg.t = setTimeout(function () { clrMsg(null); }, autoHide);
+  }
   $("#btnClearDtc").addEventListener("click", function () {
-    showNotice('<b>Сбросить ошибки?</b><div style="margin-top:6px">Сброс стирает коды и стоп-кадр, лампа Check Engine погаснет. Если неисправность не устранена, ошибка вернётся через одну-две поездки. Сбрасывайте после ремонта, при включённом зажигании и заглушенном двигателе.</div><div class="pick"><button id="clrYes">Да, сбросить ошибки</button><button id="clrNo">Отмена</button></div>');
-    $("#clrNo").onclick = function () { showNotice(null); };
+    clrMsg('<b>Сбросить ошибки?</b><div style="margin-top:6px">Сброс стирает коды и стоп-кадр, лампа Check Engine погаснет. Если неисправность не устранена, ошибка вернётся через одну-две поездки. Сбрасывайте после ремонта, при включённом зажигании и заглушенном двигателе.</div><div class="pick"><button id="clrYes">Да, сбросить ошибки</button><button id="clrNo">Отмена</button></div>');
+    $("#clrNo").onclick = function () { clrMsg(null); };
     $("#clrYes").onclick = clearCodes;
   });
 
