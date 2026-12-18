@@ -293,6 +293,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <label class="opt"><input type="checkbox" id="optAwake"><span>Не гасить экран при подключении<small>Удобно, если телефон стоит в держателе как бортовой компьютер.</small></span></label>
     <label class="opt"><input type="checkbox" id="optBg"><span>Работать в фоне<small>Запись поездки продолжается при выключенном экране, в шторке будет уведомление.</small></span></label>
     <label class="opt"><input type="checkbox" id="optVoice"><span>Голосовые предупреждения<small>Перегрев, вариатор, напряжение, новая ошибка, пора на ТО: телефон скажет вслух.</small></span></label>
+    <div class="field"><span>Шкала спидометра:</span><select id="spdSel"><option value="0">как в машине</option><option>160</option><option>180</option><option>200</option><option>220</option><option>240</option><option>260</option><option>280</option><option>300</option></select></div>
+    <div class="field"><span>Тахометр (до / красная зона):</span><select id="rpmSel"><option value="">как в машине</option><option value="6000/5000">6000 / 5000</option><option value="7000/6000">7000 / 6000</option><option value="7000/6500">7000 / 6500</option><option value="8000/6500">8000 / 6500</option><option value="8000/7000">8000 / 7000</option></select></div>
     <div class="field"><span>Цена топлива, сум за литр:</span><input type="number" inputmode="numeric" id="priceIn" placeholder="например 11000"></div>
     <h2 style="margin-top:14px">Telegram</h2>
     <div class="sub">1. В Telegram откройте @BotFather, отправьте /newbot и получите токен. 2. Вставьте токен сюда. 3. Откройте своего бота, нажмите «Старт», затем «Привязать».</div>
@@ -336,7 +338,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.56<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.57<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -375,9 +377,27 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       num.textContent = Math.round(v);
     };
   }
-  var setSpeed = makeGauge($("#gSpeed"), { max: 200, labels: [0, 50, 100, 150, 200], unit: "км/ч", name: "СКОРОСТЬ" });
-  var setRpm = makeGauge($("#gRpm"), { max: 7000, red: 6000, labels: [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000], tickFmt: function (v) { return v / 1000; }, unit: "об/мин", name: "ОБОРОТЫ" });
-  setSpeed(null); setRpm(null);
+  /* шкалы как на панели машины: по модели или из настроек */
+  var setSpeed, setRpm, gaugeKey = "";
+  function spdLabels(max) {
+    var steps = [50, 40, 30, 20], st = 50;
+    for (var i = 0; i < steps.length; i++) { var n = max / steps[i]; if (max % steps[i] === 0 && n >= 4 && n <= 7) { st = steps[i]; break; } }
+    var out = []; for (var v = 0; v <= max; v += st) out.push(v); return out;
+  }
+  function dashCfg() {
+    var M = null; try { M = schemeFor(); } catch (e) {}
+    var d = (M && M.dash) || {}, us = +lsGet("obdSpdMax", 0), ur = lsGet("obdRpmScale", "");
+    var spd = us || d.spd || 200, rpm = (ur ? ur.split("/").map(Number) : null) || d.rpm || [7000, 6000];
+    return { spd: spd, rpm: rpm };
+  }
+  function buildGauges() {
+    var c = dashCfg(), key = c.spd + "|" + c.rpm.join("/");
+    if (key === gaugeKey) return; gaugeKey = key;
+    setSpeed = makeGauge($("#gSpeed"), { max: c.spd, labels: spdLabels(c.spd), unit: "км/ч", name: "СКОРОСТЬ" });
+    var rl = []; for (var v = 0; v <= c.rpm[0]; v += 1000) rl.push(v);
+    setRpm = makeGauge($("#gRpm"), { max: c.rpm[0], red: c.rpm[1], labels: rl, tickFmt: function (v) { return v / 1000; }, unit: "об/мин", name: "ОБОРОТЫ" });
+    setSpeed(null); setRpm(null);
+  }
 
   /* ---------- Tiles ---------- */
   var TILES = [
@@ -1886,7 +1906,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   }
   var MODELS = [
     { id: "altima", name: "Nissan Altima 2.5 (QR25DE) 2007–2012", vin: /^1N4A[LB]/, LOC: LOC, CODE: CODE_LOC, build: buildAltima,
-      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss" },
+      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss", dash: { spd: 260 } },
     { id: "b15d2", name: "Chevrolet Cobalt / Gentra / Nexia R3 1.5 (B15D2)", vin: null, build: buildB15,
       LOC: {
         crank: { n: "Датчик коленвала", w: "Спереди двигателя (со стороны радиатора), внизу у коробки: прямо под масляным фильтром. Подлезать удобнее снизу.", c: "Разъём и провод: при замене масла их часто заливает. Чистоту датчика, болт крепления, сигнальный венец.", v: [-0.4, 0.15, 6.5] },
@@ -2579,6 +2599,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function carVin() { return lsGet("obdVinUser", null) || lsGet("obdVin", null) || MY_VIN; }
   function carName() { var v = carVin(); if (!v) return "Машина"; var md = /^1N4A[LB]/.test(v) ? "Nissan Altima" + (v.charAt(7) === "D" ? " 2.5" : "") : /^NTHC/.test(v) ? "BYD Song PLUS DM-i" : (WMI[v.slice(0, 3)] || "Автомобиль"); return md + (vinYear(v) ? " · " + vinYear(v) : ""); }
   function renderCar() {
+    try { buildGauges(); } catch (e) {}
     var v = carVin(), ecu = lsGet("obdVin", null), user = lsGet("obdVinUser", null);
     var live = /^pill live/.test(statusEl.className) || demo;
     $("#carLine").innerHTML = (v ? (live ? "" : '<span style="color:var(--muted,#8a97a6)">Последняя машина: </span>') + "<b" + (live ? "" : ' style="opacity:.6"') + ">" + esc(carName()) + "</b> · VIN " + esc(v) : "Модель и VIN определятся при подключении") +
@@ -2798,6 +2819,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function renderTgCheck() { $("#optTg").checked = false; $("#optTg").disabled = true; }
   $("#optTg").addEventListener("change", function () { tg.on = this.checked; lsSet("obdTg", tg); });
   $("#priceIn").value = price() || "";
+  $("#spdSel").value = String(lsGet("obdSpdMax", 0) || 0); $("#rpmSel").value = lsGet("obdRpmScale", "");
+  $("#spdSel").addEventListener("change", function () { lsSet("obdSpdMax", +this.value || 0); buildGauges(); });
+  $("#rpmSel").addEventListener("change", function () { lsSet("obdRpmScale", this.value); buildGauges(); });
   $("#priceIn").addEventListener("change", function () { lsSet("obdPrice", +this.value || 0); renderTrip(); renderHistory(); });
 
   renderCar(); try { updateLamps(null); } catch (e) {}
