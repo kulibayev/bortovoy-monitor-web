@@ -336,7 +336,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.55<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.56<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -586,7 +586,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   /* ---------- Status ---------- */
   var statusEl = $("#status");
-  function setStatus(kind, text) { statusEl.className = "pill " + kind; $("#statusText").textContent = text; }
+  function setStatus(kind, text) { var was = statusEl.className; statusEl.className = "pill " + kind; $("#statusText").textContent = text; if (was !== statusEl.className) { try { renderCar(); } catch (e) {} } }
   function showNotice(html) { var n = $("#notice"); if (html) { n.innerHTML = html; n.hidden = false; } else n.hidden = true; }
 
   /* ---------- Fault codes ---------- */
@@ -2580,7 +2580,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function carName() { var v = carVin(); if (!v) return "Машина"; var md = /^1N4A[LB]/.test(v) ? "Nissan Altima" + (v.charAt(7) === "D" ? " 2.5" : "") : /^NTHC/.test(v) ? "BYD Song PLUS DM-i" : (WMI[v.slice(0, 3)] || "Автомобиль"); return md + (vinYear(v) ? " · " + vinYear(v) : ""); }
   function renderCar() {
     var v = carVin(), ecu = lsGet("obdVin", null), user = lsGet("obdVinUser", null);
-    $("#carLine").innerHTML = (v ? "<b>" + esc(carName()) + "</b> · VIN " + esc(v) : "Модель и VIN определятся при подключении") +
+    var live = /^pill live/.test(statusEl.className) || demo;
+    $("#carLine").innerHTML = (v ? (live ? "" : '<span style="color:var(--muted,#8a97a6)">Последняя машина: </span>') + "<b" + (live ? "" : ' style="opacity:.6"') + ">" + esc(carName()) + "</b> · VIN " + esc(v) : "Модель и VIN определятся при подключении") +
       ' <a href="#" id="vinEdit" style="color:var(--accent,#4fc3ff);margin-left:6px">изменить</a>' +
       (user && ecu && user !== ecu ? '<div class="sub" style="margin-top:4px">Блок двигателя сообщает другой VIN: ' + esc(ecu) + ' (блок могли заменить).</div>' : "");
   }
@@ -2799,7 +2800,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   $("#priceIn").value = price() || "";
   $("#priceIn").addEventListener("change", function () { lsSet("obdPrice", +this.value || 0); renderTrip(); renderHistory(); });
 
-  renderCar();
+  renderCar(); try { updateLamps(null); } catch (e) {}
   renderSvc();
   renderRs();
   renderBattery();
