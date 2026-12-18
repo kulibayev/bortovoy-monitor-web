@@ -72,6 +72,13 @@ button:disabled { opacity: .45; cursor: default; }
 .g-unit { font-family: var(--mono); font-size: 10px; fill: var(--muted); text-anchor: middle; }
 .g-name { font-family: var(--display); font-size: 11px; letter-spacing: .14em; fill: var(--muted); text-anchor: middle; font-weight: 600; }
 .g-tick { font-family: var(--mono); font-size: 9px; fill: var(--muted); text-anchor: middle; dominant-baseline: middle; }
+.lamps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 12px; }
+.lamp { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); color: #5b6673; font-size: 13px; }
+.lamp svg { width: 22px; height: 22px; flex: none; }
+.lamp.on.amber { color: #f5a524; border-color: #f5a524; background: rgba(245,165,36,.1); }
+.lamp.on.red { color: #ff5d63; border-color: #ff5d63; background: rgba(255,93,99,.1); }
+.lamp.on.green { color: #3ddc97; border-color: #3ddc97; background: rgba(61,220,151,.1); }
+.lamp.on.blue { color: #4cc2ff; border-color: #4cc2ff; background: rgba(76,194,255,.1); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 82px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
 .tile.ok { border-left-color: var(--good); }
@@ -174,6 +181,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <div class="gauge" id="gRpm"></div>
   </section>
 
+  <section class="card lamps" id="lamps" aria-label="Табло"></section>
   <section class="tiles" id="tiles" aria-label="Датчики"></section>
 
   <section class="card">
@@ -267,6 +275,14 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <div class="field"><button id="btnCheck">Пройти проверку</button><button class="ghost" id="btnSlogSave">Сохранить журнал</button><button class="ghost" id="btnSlogClear">Очистить</button></div>
     <div class="field"><button class="ghost" id="btnNis">Исследование датчиков Nissan (≈4 мин)</button></div>
     <div class="field"><button class="ghost" id="btnNisTrip">Поездка: найти датчик скорости</button></div>
+    <div class="field"><button class="ghost" id="btnLampRs">Исследование значков (≈7 мин, на стоянке)</button></div>
+    <div id="lampRs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--accent);border-radius:12px">
+      <div class="sub" id="lrNum"></div>
+      <div id="lrText" style="font-size:17px;font-weight:600;margin:6px 0 10px"></div>
+      <div id="lrFuel" hidden style="margin-bottom:10px"><select id="lrFuelSel" style="width:100%;min-height:44px"><option value="">— выберите —</option><option>пусто (горит лампа)</option><option>1/8</option><option>1/4</option><option>3/8</option><option>1/2</option><option>5/8</option><option>3/4</option><option>7/8</option><option>полный</option></select></div>
+      <div class="field" style="margin:0"><button id="lrRec">Записать</button><button class="ghost" id="lrSkip">Пропустить</button><button class="ghost" id="lrEnd">Закончить</button></div>
+      <div class="sub" id="lrStatus" style="margin-top:8px"></div>
+    </div>
     <div class="sub" id="slogStep"></div>
     <div class="sub" id="slogCount">Записей в журнале: 0</div>
     </details>
@@ -320,7 +336,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.54<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.55<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -527,8 +543,34 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   }
 
   /* ---------- Sample sink ---------- */
+  /* ---------- Табло: значки как на приборной панели ---------- */
+  var LAMP_ICONS = {
+    eng: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10h2V8h4V6h4v2h3l2 3h2v5h-2l-2 2H9l-2-2H4z"/><path d="M2 11v4"/></svg>',
+    bat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M7 7V5h3v2M14 7V5h3v2M7 13h4M15 11v4M13 13h4"/></svg>',
+    temp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v11"/><circle cx="12" cy="17" r="3"/><path d="M12 6h3M12 9h3M4 21c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 4 0"/></svg>',
+    cvt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>'
+  };
+  var LAMPS = [
+    { k: "eng", n: "Двигатель", c: "amber", tip: "есть ошибки двигателя" },
+    { k: "bat", n: "Зарядка", c: "red", tip: "генератор не заряжает" },
+    { k: "temp", n: "Перегрев", c: "red", tip: "температура двигателя выше 108 °C" },
+    { k: "cvt", n: "Коробка", c: "amber", tip: "ошибки или перегрев вариатора" }
+  ];
+  var lampLow = 0;
+  function updateLamps(s) {
+    var box = $("#lamps"); if (!box) return;
+    if (!box.firstChild) box.innerHTML = LAMPS.map(function (l) { return '<div class="lamp" id="lamp-' + l.k + '" title="' + l.tip + '">' + (LAMP_ICONS[l.k] || "") + '<span>' + l.n + '</span></div>'; }).join("") + '<div class="sub" style="width:100%;margin-top:2px">Масло, топливо, свет, двери и другие значки появятся после «Исследования значков».</div>';
+    var st = {};
+    st.eng = NIS ? (car.engN || 0) > 0 : !!car.mil;
+    if (s && s.volt != null && s.rpm > 500) { lampLow = s.volt < 12.8 ? lampLow + 1 : 0; }
+    st.bat = lampLow >= 5;
+    st.temp = s && s.coolant != null && s.coolant >= 108;
+    st.cvt = (car.cvtN || 0) > 0 || (s && s.cvt != null && s.cvt >= 115);
+    LAMPS.forEach(function (l) { var e = $("#lamp-" + l.k); if (e) e.className = "lamp" + (st[l.k] ? " on " + l.c : ""); });
+  }
   function onSample(s) {
     var now = Date.now();
+    try { updateLamps(s); } catch (e) {}
     setSpeed(s.speed); setRpm(s.rpm);
     renderTiles(s);
     if (s.speed != null && s.rpm != null) {
@@ -882,6 +924,76 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     return b.length ? b : null;
   }
   /* fast reconnect for a car already known to need Nissan mode: skips the protocol search (~15 s → ~2 s) */
+  /* ---------- Исследование значков: слушаем шину CAN на каждом шаге ---------- */
+  var LR_STEPS = [
+    "Мотор ЗАГЛУШЕН, зажигание ВКЛЮЧЕНО (на панели горят масло, аккумулятор, Check Engine). Двери закрыты, свет выключен, ремень отстёгнут, ручник поднят.",
+    "Заведите мотор. Дождитесь, пока погаснут лампы масла и аккумулятора. Ничего не трогайте.",
+    "Посмотрите на указатель топлива и выберите, сколько показывает.",
+    "Включите габариты.", "Включите ближний свет.", "Включите дальний свет.", "Выключите дальний (оставьте ближний).", "Выключите свет полностью.",
+    "Мигните дальним и держите рычаг на себя.", "Отпустите рычаг.",
+    "Включите левый поворотник.", "Выключите поворотник.", "Включите правый поворотник.", "Выключите поворотник.",
+    "Включите аварийку.", "Выключите аварийку.",
+    "Включите противотуманки (если есть, иначе «Пропустить»).", "Выключите противотуманки.",
+    "Откройте дверь водителя.", "Закройте дверь водителя.", "Откройте дверь пассажира.", "Закройте дверь пассажира.",
+    "Откройте заднюю левую дверь.", "Закройте её.", "Откройте заднюю правую дверь.", "Закройте её.",
+    "Откройте багажник.", "Закройте багажник.",
+    "Пристегните ремень водителя.", "Отстегните ремень.",
+    "Опустите ручник (держите тормоз).", "Поднимите ручник.",
+    "Нажмите и держите педаль тормоза.", "Удерживая тормоз, включите R (задний ход).", "Удерживая тормоз, верните P. Отпустите тормоз.",
+    "Включите кондиционер.", "Выключите кондиционер.", "Включите обогрев заднего стекла.", "Выключите обогрев.",
+    "Включите дворники.", "Выключите дворники.",
+    "Заглушите мотор, зажигание оставьте ВКЛЮЧЁННЫМ (лампы масла и аккумулятора снова горят)."
+  ];
+  var lr = { on: false, i: 0, busy: false };
+  function lrShow() {
+    $("#lampRs").hidden = !lr.on; if (!lr.on) return;
+    $("#lrNum").textContent = "Шаг " + (lr.i + 1) + " из " + LR_STEPS.length;
+    $("#lrText").textContent = LR_STEPS[lr.i];
+    $("#lrFuel").hidden = LR_STEPS[lr.i].indexOf("указатель топлива") < 0;
+    $("#lrRec").disabled = lr.busy; $("#lrSkip").disabled = lr.busy;
+  }
+  async function lrStart() {
+    if (!link || demo) { showNotice("Сначала подключитесь к машине."); return; }
+    if (research.busy) return;
+    lr.on = true; lr.i = 0; research.busy = true;
+    await new Promise(function (r) { setTimeout(r, 500); });
+    slogAdd("=== ИССЛЕДОВАНИЕ ЗНАЧКОВ: начало ===");
+    try { for (var c of ["ATH1", "ATS0", "ATCAF0", "ATAT1"]) await link.send(c, 2000); } catch (e) {}
+    $("#lrStatus").textContent = "Выполните действие и нажмите «Записать». Запись шага занимает около 5 секунд.";
+    lrShow(); $("#lampRs").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  async function lrRecord() {
+    if (lr.busy || !link) return;
+    lr.busy = true; lrShow(); $("#lrStatus").textContent = "Записываю… не трогайте ничего 5 секунд.";
+    var L = link, seen = {}, frames = 0, full = false;
+    try {
+      for (var w of [["000", "600"], ["200", "600"], ["400", "400"]]) {
+        await L.send("ATCF" + w[0], 2000); await L.send("ATCM" + w[1], 2000);
+        var raw = String(await L.monitor(1400) || "");
+        if (/BUFFER FULL/i.test(raw)) full = true;
+        raw.split(/[\r\n]+/).forEach(function (l) {
+          l = l.replace(/\s+/g, "").toUpperCase(); if (!/^[0-9A-F]{5,19}$/.test(l)) return;
+          var id = l.slice(0, 3), d = l.slice(3); frames++;
+          (seen[id] = seen[id] || {})[d] = ((seen[id] || {})[d] || 0) + 1;
+        });
+      }
+    } catch (e) { slogAdd("ЗНАЧКИ ошибка записи: " + (e.message || e)); }
+    var fuel = $("#lrFuel").hidden ? "" : " [топливо=" + ($("#lrFuelSel").value || "не выбрано") + "]";
+    var parts = Object.keys(seen).sort().map(function (id) { var v = Object.keys(seen[id]); return id + ":" + v.slice(0, 4).join(",") + (v.length > 4 ? ",…" + v.length : ""); });
+    slogAdd("ЗНАЧКИ #" + (lr.i + 1) + " «" + LR_STEPS[lr.i] + "»" + fuel + (full ? " (буфер переполнялся)" : "") + " кадров=" + frames + " | " + parts.join(" "));
+    $("#lrStatus").textContent = frames ? "Записано (кадров: " + frames + "). Следующий шаг." : "Кадров не поймано. Можно нажать «Записать» ещё раз.";
+    lr.busy = false;
+    if (frames) lrNext(); else lrShow();
+  }
+  function lrNext() { $("#lrFuelSel").value = ""; lr.i++; if (lr.i >= LR_STEPS.length) return lrFinish(); lrShow(); }
+  async function lrFinish() {
+    lr.on = false; lrShow();
+    try { for (var c of ["ATCF000", "ATCM000", "ATH0", "ATCAF1", "ATS0"]) await link.send(c, 2000); await restoreHdr(link); if (NIS) await link.send("10C0", 2000); } catch (e) {}
+    slogAdd("=== ИССЛЕДОВАНИЕ ЗНАЧКОВ: конец ===");
+    research.busy = false;
+    $("#slogStep").textContent = "Исследование значков закончено. Нажмите «Сохранить журнал» и пришлите файл.";
+    showNotice("Исследование значков закончено. Раскройте «Журнал для разбора», нажмите «Сохранить журнал» и пришлите файл.");
+  }
   var QUICK_NIS = false;
   async function nisQuick(L) {
     try {
@@ -912,7 +1024,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   }
   async function readObdGroups(L) {
     if (NIS) {
-      var R = await nisDtc(L), all = R.eng.concat(R.cvt.filter(function (c) { return R.eng.indexOf(c) < 0; }));
+      var R = await nisDtc(L); car.engN = R.eng.length; car.cvtN = R.cvt.length;
+      var all = R.eng.concat(R.cvt.filter(function (c) { return R.eng.indexOf(c) < 0; }));
       return { stored: all, groups: [{ name: "Двигатель", codes: R.eng }, { name: "Вариатор", codes: R.cvt }] };
     }
     var st = await readCodes(L), pe = [], pm = [];
@@ -935,13 +1048,13 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       $("#btnClearDtc").disabled = !codes.length;
       if (codes.length && !NIS) await readFreezeShow(L); else renderFreeze(null);
     } catch (e) {}
-    if (!NIS) { try { var b = await queryPid(L, "01"); if (b && b.length) car.milCount = b[0] & 0x7f; } catch (e) {} }
+    if (!NIS) { try { var b = await queryPid(L, "01"); if (b && b.length) { car.milCount = b[0] & 0x7f; car.mil = !!(b[0] & 0x80); } } catch (e) {} }
     car.lastMil = Date.now();
     checkSvcDue();
   }
   async function checkNewDtc(L) {
     var b = await queryPid(L, "01"); if (!b || !b.length) return;
-    var cnt = b[0] & 0x7f;
+    var cnt = b[0] & 0x7f; car.mil = !!(b[0] & 0x80);
     if (car.milCount != null && cnt > car.milCount) {
       var codes = await readCodes(L), fresh = codes.filter(function (c) { return (car.known || []).indexOf(c) < 0; });
       car.known = codes; renderDtc(codes, false); logCodes(codes); $("#btnClearDtc").disabled = !codes.length;
@@ -1310,6 +1423,10 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     } catch (e) { slogAdd("! исследование: " + (e && e.message || e)); st.textContent = "Прервалось: " + esc(String(e && e.message || e)) + ". Сохраните журнал."; }
     finally { slogQuiet = false; try { await L.send("1081", 2000); await restoreHdr(L); } catch (e) {} research.busy = false; btn.disabled = false; }
   }
+  $("#btnLampRs").addEventListener("click", function () { $("#slogDet").open = true; lrStart(); });
+  $("#lrRec").addEventListener("click", lrRecord);
+  $("#lrSkip").addEventListener("click", function () { if (lr.busy) return; slogAdd("ЗНАЧКИ #" + (lr.i + 1) + " пропущен"); lrNext(); });
+  $("#lrEnd").addEventListener("click", function () { if (!lr.busy) lrFinish(); });
   $("#btnNisTrip").addEventListener("click", function () {
     if (!link || !NIS) { showNotice("Сначала подключитесь к Nissan с заведённым мотором."); return; }
     NIS_TRACE = !NIS_TRACE; gpsStart();
