@@ -277,7 +277,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <div class="field"><button class="ghost" id="btnNisTrip">Поездка: найти датчик скорости</button></div>
     <div class="field"><button class="ghost" id="btnLampRs">Исследование значков (≈7 мин, на стоянке)</button></div>
     <div id="lampRs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--accent);border-radius:12px">
-      <div class="sub" id="lrNum"></div>
+      <div class="sub" style="display:flex;gap:8px;align-items:center"><span id="lrNum"></span><select id="lrJump" style="margin-left:auto;max-width:55%" aria-label="Перейти к шагу"></select></div>
       <div id="lrText" style="font-size:17px;font-weight:600;margin:6px 0 10px"></div>
       <div id="lrFuel" hidden style="margin-bottom:10px"><select id="lrFuelSel" style="width:100%;min-height:44px"><option value="">— выберите —</option><option>пусто (горит лампа)</option><option>1/8</option><option>1/4</option><option>3/8</option><option>1/2</option><option>5/8</option><option>3/4</option><option>7/8</option><option>полный</option></select></div>
       <div class="field" style="margin:0"><button id="lrRec">Записать</button><button class="ghost" id="lrSkip">Пропустить</button><button class="ghost" id="lrEnd">Закончить</button><button class="ghost" id="lrRestart">С начала</button></div>
@@ -338,7 +338,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.58<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.59<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -968,6 +968,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function lrShow() {
     $("#lampRs").hidden = !lr.on; if (!lr.on) return;
     $("#lrNum").textContent = "Шаг " + (lr.i + 1) + " из " + LR_STEPS.length;
+    var j = $("#lrJump"); if (!j.options.length) j.innerHTML = LR_STEPS.map(function (t, k) { return '<option value="' + k + '">' + (k + 1) + ". " + esc(t.slice(0, 40)) + '</option>'; }).join("");
+    j.value = String(lr.i);
     $("#lrText").textContent = LR_STEPS[lr.i];
     $("#lrFuel").hidden = LR_STEPS[lr.i].indexOf("указатель топлива") < 0;
     $("#lrRec").disabled = lr.busy; $("#lrSkip").disabled = lr.busy;
@@ -1469,6 +1471,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   $("#lrRec").addEventListener("click", lrRecord);
   $("#lrSkip").addEventListener("click", function () { if (lr.busy) return; slogAdd("ЗНАЧКИ #" + (lr.i + 1) + " пропущен"); lrNext(); });
   $("#lrEnd").addEventListener("click", function () { if (!lr.busy) lrFinish(); });
+  $("#lrJump").addEventListener("change", function () { if (lr.busy) return; lr.i = +this.value; lsSet("obdLrStep", lr.i); slogAdd("ЗНАЧКИ: перехожу к шагу " + (lr.i + 1)); lrShow(); });
   $("#lrRestart").addEventListener("click", function () { if (lr.busy) return; lr.i = 0; lsSet("obdLrStep", 0); slogAdd("ЗНАЧКИ: начинаю с начала"); lrShow(); });
   $("#btnNisTrip").addEventListener("click", function () {
     if (!link || !NIS) { showNotice("Сначала подключитесь к Nissan с заведённым мотором."); return; }
