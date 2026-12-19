@@ -280,7 +280,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="sub" id="lrNum"></div>
       <div id="lrText" style="font-size:17px;font-weight:600;margin:6px 0 10px"></div>
       <div id="lrFuel" hidden style="margin-bottom:10px"><select id="lrFuelSel" style="width:100%;min-height:44px"><option value="">— выберите —</option><option>пусто (горит лампа)</option><option>1/8</option><option>1/4</option><option>3/8</option><option>1/2</option><option>5/8</option><option>3/4</option><option>7/8</option><option>полный</option></select></div>
-      <div class="field" style="margin:0"><button id="lrRec">Записать</button><button class="ghost" id="lrSkip">Пропустить</button><button class="ghost" id="lrEnd">Закончить</button></div>
+      <div class="field" style="margin:0"><button id="lrRec">Записать</button><button class="ghost" id="lrSkip">Пропустить</button><button class="ghost" id="lrEnd">Закончить</button><button class="ghost" id="lrRestart">С начала</button></div>
       <div class="sub" id="lrStatus" style="margin-top:8px"></div>
     </div>
     <div class="sub" id="slogStep"></div>
@@ -338,7 +338,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.57<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.58<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -975,7 +975,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   async function lrStart() {
     if (!link || demo) { showNotice("Сначала подключитесь к машине."); return; }
     if (research.busy) return;
-    lr.on = true; lr.i = 0; research.busy = true;
+    var saved = +lsGet("obdLrStep", 0) || 0;
+    lr.on = true; lr.i = saved > 0 && saved < LR_STEPS.length ? saved : 0; research.busy = true;
+    if (lr.i) slogAdd("ЗНАЧКИ: продолжаю с шага " + (lr.i + 1));
     await new Promise(function (r) { setTimeout(r, 500); });
     slogAdd("=== ИССЛЕДОВАНИЕ ЗНАЧКОВ: начало ===");
     try { for (var c of ["ATH1", "ATS0", "ATCAF0", "ATAT1"]) await link.send(c, 2000); } catch (e) {}
@@ -987,7 +989,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     lr.busy = true; lrShow(); $("#lrStatus").textContent = "Записываю… не трогайте ничего 5 секунд.";
     var L = link, seen = {}, frames = 0, full = false;
     try {
-      for (var w of [["000", "600"], ["200", "600"], ["400", "400"]]) {
+      for (var w of [["200", "700"], ["300", "700"], ["400", "400"]]) {
         await L.send("ATCF" + w[0], 2000); await L.send("ATCM" + w[1], 2000);
         var raw = String(await L.monitor(1400) || "");
         if (/BUFFER FULL/i.test(raw)) full = true;
@@ -997,7 +999,17 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
           (seen[id] = seen[id] || {})[d] = ((seen[id] || {})[d] || 0) + 1;
         });
       }
-    } catch (e) { slogAdd("ЗНАЧКИ ошибка записи: " + (e.message || e)); }
+    } catch (e) {
+      slogAdd("ЗНАЧКИ ошибка записи: " + (e.message || e));
+      $("#lrStatus").textContent = "Адаптер перестал отвечать, восстанавливаю связь…";
+      if (!(await lrRecover(L))) {
+        lr.busy = false; lr.on = false; lrShow(); research.busy = false;
+        slogAdd("ЗНАЧКИ: адаптер не восстановился, переподключаюсь. Продолжить можно с шага " + (lr.i + 1));
+        showNotice("Адаптер завис во время записи. Выньте адаптер из разъёма на 5 секунд, вставьте обратно и нажмите «Подключить адаптер». Потом снова «Исследование значков»: продолжим с шага " + (lr.i + 1) + ".");
+        return;
+      }
+      lr.busy = false; lrShow(); $("#lrStatus").textContent = "Связь восстановлена. Нажмите «Записать» ещё раз."; return;
+    }
     var fuel = $("#lrFuel").hidden ? "" : " [топливо=" + ($("#lrFuelSel").value || "не выбрано") + "]";
     var parts = Object.keys(seen).sort().map(function (id) { var v = Object.keys(seen[id]); return id + ":" + v.slice(0, 4).join(",") + (v.length > 4 ? ",…" + v.length : ""); });
     slogAdd("ЗНАЧКИ #" + (lr.i + 1) + " «" + LR_STEPS[lr.i] + "»" + fuel + (full ? " (буфер переполнялся)" : "") + " кадров=" + frames + " | " + parts.join(" "));
@@ -1005,8 +1017,17 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     lr.busy = false;
     if (frames) lrNext(); else lrShow();
   }
-  function lrNext() { $("#lrFuelSel").value = ""; lr.i++; if (lr.i >= LR_STEPS.length) return lrFinish(); lrShow(); }
+  async function lrRecover(L) {
+    for (var k = 0; k < 3; k++) {
+      try { await L.writeRaw("\r"); } catch (e) {}
+      await new Promise(function (r) { setTimeout(r, 700); });
+      try { var r = String(await L.send("ATI", 1500)); if (/ELM|OK|v\d/i.test(r)) { for (var c of ["ATH1", "ATS0", "ATCAF0"]) await L.send(c, 2000); slogAdd("ЗНАЧКИ: связь восстановлена"); return true; } } catch (e) {}
+    }
+    return false;
+  }
+  function lrNext() { $("#lrFuelSel").value = ""; lr.i++; lsSet("obdLrStep", lr.i); if (lr.i >= LR_STEPS.length) return lrFinish(); lrShow(); }
   async function lrFinish() {
+    if (lr.i >= LR_STEPS.length) lsSet("obdLrStep", 0);
     lr.on = false; lrShow();
     try { for (var c of ["ATCF000", "ATCM000", "ATH0", "ATCAF1", "ATS0"]) await link.send(c, 2000); await restoreHdr(link); if (NIS) await link.send("10C0", 2000); } catch (e) {}
     slogAdd("=== ИССЛЕДОВАНИЕ ЗНАЧКОВ: конец ===");
@@ -1210,7 +1231,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
             self.tap = null; self.buf = "";
             self.wait = function () { res(acc); };
             self.writeRaw("\r").catch(function () {});
-            setTimeout(function () { if (self.wait) { self.wait = null; res(acc); } }, 1500);
+            setTimeout(function () { if (self.wait) self.writeRaw("\r").catch(function () {}); }, 800);
+            setTimeout(function () { if (self.wait) { self.wait = null; res(acc); } }, 2000);
           }
           self.stopMonitor = stop;
           self.writeRaw("ATMA\r").catch(function () { stop(); });
@@ -1447,6 +1469,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   $("#lrRec").addEventListener("click", lrRecord);
   $("#lrSkip").addEventListener("click", function () { if (lr.busy) return; slogAdd("ЗНАЧКИ #" + (lr.i + 1) + " пропущен"); lrNext(); });
   $("#lrEnd").addEventListener("click", function () { if (!lr.busy) lrFinish(); });
+  $("#lrRestart").addEventListener("click", function () { if (lr.busy) return; lr.i = 0; lsSet("obdLrStep", 0); slogAdd("ЗНАЧКИ: начинаю с начала"); lrShow(); });
   $("#btnNisTrip").addEventListener("click", function () {
     if (!link || !NIS) { showNotice("Сначала подключитесь к Nissan с заведённым мотором."); return; }
     NIS_TRACE = !NIS_TRACE; gpsStart();
