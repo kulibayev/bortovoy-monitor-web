@@ -381,7 +381,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.66<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.67<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -463,9 +463,28 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     d.innerHTML = '<div class="l">' + t.l + '</div><div><span class="v">—</span><span class="u">' + t.u + '</span></div>';
     tilesEl.appendChild(d);
   });
+  /* какие датчики эта машина реально отдаёт: запоминаем по VIN и прячем остальные */
+  var seen = { vin: null, k: {}, prev: 0, t0: 0 };
+  function seenFor() {
+    var v = carVin() || "";
+    if (seen.vin !== v) { seen.vin = v; seen.k = (v && lsGet("obdSeen_" + v, {})) || {}; seen.prev = Object.keys(seen.k).length; seen.t0 = 0; }
+    return seen.k;
+  }
+  function tileUnused(k, sk) {
+    if (!Object.keys(sk).length) return false;
+    if (sk[k]) return false;
+    return seen.prev > 0 || (seen.t0 && Date.now() - seen.t0 > 20000);
+  }
   function renderTiles(s) {
+    var sk = seenFor(), add = false;
+    if (link && Object.keys(s).length) {
+      if (!seen.t0) seen.t0 = Date.now();
+      TILES.forEach(function (t) { var key = t.k === "cons" ? "maf" : t.k; if (s[key] != null && !isNaN(s[key]) && !sk[t.k]) { sk[t.k] = 1; add = true; } });
+      if (add && seen.vin) lsSet("obdSeen_" + seen.vin, sk);
+    }
     TILES.forEach(function (t) {
       var el = $("#t-" + t.k), v = s[t.k], vEl = el.querySelector(".v"), uEl = el.querySelector(".u");
+      if (t.k !== "cvt") { var un = tileUnused(t.k, sk) || (NIS && ["load", "stft", "ltft", "fuel"].indexOf(t.k) >= 0); el.hidden = un; el.style.display = un ? "none" : ""; if (un) return; }
       if (t.k === "cons") {
         if (s.maf == null) { vEl.textContent = "—"; uEl.textContent = "л/100 км"; el.className = "tile"; return; }
         var lph = s.maf * 3600 / (14.7 * 745);
@@ -474,9 +493,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         el.className = "tile"; return;
       }
       if (t.k === "cvt") { el.hidden = !gbShow(); var lc = el.querySelector(".l"); if (lc) lc.textContent = gbType() === "cvt" ? "Масло вариатора" : "Масло коробки"; }
-      else el.hidden = NIS && ["load", "stft", "ltft", "fuel"].indexOf(t.k) >= 0;
       el.style.display = el.hidden ? "none" : "";
-      if (t.k === "throttle") { var lEl = el.querySelector(".l"); if (lEl) lEl.textContent = NIS ? "Педаль газа" : t.l; }
+      if (t.k === "throttle") { var lEl = el.querySelector(".l"); if (lEl) lEl.textContent = (NIS || (!link && lsGet("obdNisFast", 0))) ? "Педаль газа" : t.l; }
       if (el.hidden) return;
       if (v == null || isNaN(v)) { vEl.textContent = "—"; el.className = "tile"; return; }
       vEl.textContent = v.toFixed(t.d);
