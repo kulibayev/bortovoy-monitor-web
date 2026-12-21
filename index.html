@@ -381,7 +381,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.67<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.68<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1504,9 +1504,10 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (L.__tapped) return; L.__tapped = true;
     var orig = L.send;
     L.send = function (cmd, t) {
-      if (slogOff) return orig.call(this, cmd, t);
+      if (slogOff) return orig.call(this, cmd, t).then(function (r) { lastOk = Date.now(); return r; });
       var t0 = Date.now(); if (!slogQuiet) slogAdd("> " + cmd);
       return orig.call(this, cmd, t).then(function (r) {
+        lastOk = Date.now();
         var txt = String(r).replace(/[\r\n]+/g, " | ").replace(/>\s*$/, "").trim();
         if (slogQuiet) { if (!/^7F\s?22|NO DATA/.test(txt)) slogAdd(cmd + " → " + txt); }
         else slogAdd("< " + txt + "  [" + (Date.now() - t0) + " мс]");
@@ -1754,15 +1755,37 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       var ab = document.getElementById("bleAllBtn"); if (ab) ab.addEventListener("click", function () { window.__bleAll = true; connectBle(); });
       setStatus("", "Не подключено"); return;
     }
+    webDev = dev; webTries = 0;
+    await webSession(dev, my);
+  }
+  /* веб-версия: повторное подключение к тому же адаптеру без выбора из списка (после сна телефона, обрыва) */
+  var webDev = null, webTries = 0, lastOk = 0, hiddenAt = 0;
+  async function webSession(dev, my) {
     showNotice(null); setStatus("", "Подключаюсь…");
     try {
-      var L = new Link(); tapLink(L); link = L; await L.open(dev);
-      dev.addEventListener("gattserverdisconnected", function () { if (my === session) { setStatus("err", "Связь потеряна"); showNotice("Адаптер отключился. Нажмите «Подключить адаптер» ещё раз."); } });
+      var L = new Link(); tapLink(L); link = L; await L.open(dev); webTries = 0;
+      if (!dev.__bt) { dev.__bt = true; dev.addEventListener("gattserverdisconnected", function () { if (link && link.dev === dev) webLost("адаптер отключился"); }); }
       await runSession(L, my, dev.name);
     } catch (e) {
+      if (my === session && webDev && lsGet("obdAuto", true) && webTries < 6) { webLost("ошибка: " + (e && e.message ? e.message : e)); return; }
       if (my === session) { setStatus("err", "Ошибка связи"); showNotice("Не удалось получить данные: " + (e && e.message ? e.message : e) + ". Проверьте, что зажигание включено."); }
     }
   }
+  function webLost(why) {
+    if (NATIVE || !webDev) return;
+    var my = ++session; webTries++;
+    slogAdd("связь потеряна (" + why + "), переподключаюсь, попытка " + webTries);
+    try { if (webDev.gatt && webDev.gatt.connected) webDev.gatt.disconnect(); } catch (e) {}
+    link = null;
+    if (!lsGet("obdAuto", true) || webTries > 6) { setStatus("err", "Связь потеряна"); showNotice("Адаптер не отвечает. Нажмите «Подключить адаптер»."); return; }
+    setStatus("", "Переподключаюсь…");
+    setTimeout(function () { if (my === session) webSession(webDev, my); }, Math.min(8000, 1500 * webTries));
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (NATIVE) return;
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 8000 && webDev && Date.now() - lastOk > 8000) { webTries = 0; slogAdd("приложение было свёрнуто " + Math.round((Date.now() - hiddenAt) / 1000) + " с"); webLost("после сна"); }
+  });
   function parseDtcResponse(raw, protocol, pfx) {
     pfx = pfx || "43";
     var isCan = /^[6-9A-C]/.test(String(protocol || "").replace(/^A(?=[0-9A-C])/, ""));
@@ -2530,7 +2553,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   /* ---------- Controls ---------- */
   function stopAll() {
-    session++;
+    session++; webDev = null;
     if (demo) { clearInterval(demo.timer); demo = null; }
     if (link && link.native) link.close();
     if (link && link.dev && link.dev.gatt && link.dev.gatt.connected) { try { link.dev.gatt.disconnect(); } catch (e) {} }
