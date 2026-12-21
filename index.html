@@ -34,7 +34,20 @@ html, body { margin: 0; background: var(--bg); color: var(--text); }
 body { font-family: var(--body); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
 .wrap { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; }
-header { display: flex; flex-direction: column; gap: 8px; }
+header { display: flex; flex-direction: column; gap: 8px; position: relative; }
+.menu-btn { position: absolute; top: 0; right: 0; width: 48px; height: 48px; min-height: 48px; padding: 0; display: grid; place-items: center; border-radius: 12px; }
+.drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 40; }
+.drawer { position: fixed; top: 0; bottom: 0; left: 0; width: min(440px, 92vw); background: var(--bg, #0b0f14); border-right: 1px solid var(--line); z-index: 41; overflow-y: auto; padding: 14px 12px calc(24px + env(safe-area-inset-bottom)); transform: translateX(-102%); transition: transform .22s ease; }
+.drawer.open { transform: none; }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 4px 12px; }
+.dsec { border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; background: var(--panel); }
+.dsec > summary { list-style: none; cursor: pointer; padding: 14px 16px; font-weight: 600; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+.dsec > summary::-webkit-details-marker { display: none; }
+.dsec > summary::after { content: "›"; font-size: 22px; color: var(--muted); transition: transform .2s; }
+.dsec[open] > summary::after { transform: rotate(90deg); }
+.dsec > .card { border: 0; background: transparent; margin: 0; padding-top: 0; }
+.dsec > .card > h2:first-child, .dsec > .card > .head-row > h2 { display: none; }
+.dsec > .card > details > summary { display: none; }
 .top { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .top .pill { max-width: 100%; }
 #statusText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -176,8 +189,15 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 </style>
 </head>
 <body>
+<div class="drawer-bg" id="drawerBg" hidden></div>
+<aside class="drawer" id="drawer" aria-label="Меню" aria-hidden="true">
+  <div class="drawer-head"><span class="logo" style="font-size:22px"><span>Борт<b>Такт</b></span></span><button class="ghost" id="drawerClose" aria-label="Закрыть меню" style="min-height:40px;padding:0 14px">✕</button></div>
+  <div id="drawerBody"></div>
+  <div class="sub" style="margin:14px 4px 0">Product by Kulibaev</div>
+</aside>
 <div class="wrap">
   <header>
+    <button class="menu-btn" id="menuBtn" aria-label="Меню" aria-controls="drawer" aria-expanded="false"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <div class="top">
       <h1 class="logo" aria-label="БортТакт"><span>Борт<b>Такт</b></span><svg viewBox="0 0 140 10" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,6 52,6 58,1 64,9 70,3 74,6 140,6" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></h1>
       <span class="pill" id="status"><span class="dot"></span><span id="statusText">Не подключено</span></span>
@@ -344,7 +364,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" id="howCard">
     <details>
       <summary>Как подключить настоящую машину</summary>
       <ol id="howTo">
@@ -360,7 +380,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.63<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.64<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1126,7 +1146,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     slogAdd("=== ИССЛЕДОВАНИЕ ЗНАЧКОВ: конец ===");
     research.busy = false;
     $("#slogStep").textContent = "Исследование значков закончено. Нажмите «Сохранить журнал» и пришлите файл.";
-    showNotice("Исследование значков закончено. Раскройте «Журнал для разбора», нажмите «Сохранить журнал» и пришлите файл.");
+    showNotice("Исследование значков закончено. Меню ☰ → «Журнал для разбора», нажмите «Сохранить журнал» и пришлите файл.");
   }
   var QUICK_NIS = false;
   async function nisQuick(L) {
@@ -2943,6 +2963,26 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   $("#priceIn").addEventListener("change", function () { lsSet("obdPrice", +this.value || 0); renderTrip(); renderHistory(); });
 
   renderCar(); try { updateLamps(null); } catch (e) {}
+  /* ---------- Меню (дравер) ---------- */
+  (function () {
+    var body = $("#drawerBody");
+    [["histCard", "История поездок"], ["svcCard", "Обслуживание"], ["servCard", "Для сервиса"], ["rsCard", "Исследование BYD: пробеги EV и HEV"], ["slogCard", "Журнал для разбора (для Claude)"], ["howCard", "Как подключить настоящую машину"]].forEach(function (it) {
+      var c = document.getElementById(it[0]); if (!c) return;
+      var d = document.createElement("details"); d.className = "dsec"; d.id = "ds-" + it[0];
+      var sm = document.createElement("summary"); sm.textContent = it[1]; d.appendChild(sm); d.appendChild(c); body.appendChild(d);
+      var inner = c.querySelector(":scope > details"); if (inner) inner.open = true;
+    });
+  })();
+  function drawer(open, sec) {
+    var d = $("#drawer"); d.classList.toggle("open", open); d.setAttribute("aria-hidden", open ? "false" : "true");
+    $("#drawerBg").hidden = !open; $("#menuBtn").setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && sec) { var x = document.getElementById("ds-" + sec); if (x) { x.open = true; setTimeout(function () { x.scrollIntoView({ block: "start" }); }, 250); } }
+  }
+  window.openMenu = drawer;
+  $("#menuBtn").addEventListener("click", function () { drawer(true); });
+  $("#drawerClose").addEventListener("click", function () { drawer(false); });
+  $("#drawerBg").addEventListener("click", function () { drawer(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") drawer(false); });
   $("#camHere").addEventListener("click", camAdd);
   $("#camOsm").addEventListener("click", camOsm);
   $("#camClear").addEventListener("click", function () { cam.list = camList().filter(function (c) { return c.src !== "user"; }); camSave(); showNotice("Ваши отметки камер удалены."); });
