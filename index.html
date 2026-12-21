@@ -160,6 +160,18 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 .sub { font-size: 13px; color: var(--muted); margin: 6px 0; }
 .loc-nomodel { height: auto !important; padding: 18px; color: var(--muted); font-size: 14px; }
 @media (max-width: 520px) { .two { grid-template-columns: 1fr; } .g-num { font-size: 34px; } }
+/* планшет / широкий экран: слева приборы и табло, справа датчики */
+@media (min-width: 900px) {
+  .wrap { max-width: 1500px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; column-gap: 18px; }
+  .wrap > * { grid-column: 1 / -1; }
+  .wrap > header { grid-column: 1; }
+  .wrap > .controls { grid-column: 2; align-self: end; justify-content: flex-end; }
+  .wrap > .cluster { grid-column: 1; }
+  .wrap > .tiles { grid-column: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wrap > #histCard, .wrap > #svcCard, .wrap > #batCard, .wrap > #servCard, .wrap > #camCard, .wrap > #setCard, .wrap > #slogCard, .wrap > #rsCard, .wrap > #refCard { grid-column: auto; }
+  .lamp svg { width: 40px; height: 40px; } .lamp { width: 66px; } .lamp span { font-size: 11px; }
+  .tile .v { font-size: 34px; }
+}
 @media (prefers-reduced-motion: reduce) { .g-val { transition: none; } }
 </style>
 </head>
@@ -348,7 +360,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.62<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.63<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
