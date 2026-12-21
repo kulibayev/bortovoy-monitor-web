@@ -381,7 +381,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.65<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.66<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -473,7 +473,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         else { vEl.textContent = lph.toFixed(1); uEl.textContent = "л/ч"; }
         el.className = "tile"; return;
       }
-      if (t.k === "cvt") el.hidden = car.cvt === "no";
+      if (t.k === "cvt") { el.hidden = !gbShow(); var lc = el.querySelector(".l"); if (lc) lc.textContent = gbType() === "cvt" ? "Масло вариатора" : "Масло коробки"; }
       else el.hidden = NIS && ["load", "stft", "ltft", "fuel"].indexOf(t.k) >= 0;
       el.style.display = el.hidden ? "none" : "";
       if (t.k === "throttle") { var lEl = el.querySelector(".l"); if (lEl) lEl.textContent = NIS ? "Педаль газа" : t.l; }
@@ -693,6 +693,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (s) car.lastS = s;
     var cn = cam.near && cam.near.d <= 700 ? cam.near : null, spd = (s && s.speed != null) ? s.speed : gps.v;
     st.cam = !!cn;
+    var ge = $("#lamp-cvt"); if (ge) { ge.style.display = (gbShow() || (car.cvtN || 0) > 0) ? "" : "none"; ge.querySelector("span").textContent = gbType() === "cvt" ? "Вариатор" : "Коробка"; }
     var ce = $("#lamp-cam");
     if (ce) { ce.style.display = opts.cams ? "" : "none"; ce.querySelector("span").textContent = cn ? Math.round(cn.d) + " м" + (cn.c.lim ? " · " + cn.c.lim : "") : "Камера"; }
     LAMPS.forEach(function (l) { var e = $("#lamp-" + l.k); if (e) e.className = "lamp" + (st[l.k] ? " on " + (l.k === "cam" && cn && cn.c.lim && spd > cn.c.lim + 3 ? "red" : l.c) : ""); });
@@ -923,7 +924,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
           nN++;
           if (sN.volt != null) batTrack(sN.volt);
           if (sN.rpm > 300) { batStarted(); engineStarted(); }
-          if (car.cvt !== "no" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ctN = await readCvt(L); if (ctN != null) sN.cvt = ctN; try { await L.send("10C0", 2000); } catch (e) {} }
+          if (car.cvt !== "no" && gbType() !== "dht" && gbType() !== "mt" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ctN = await readCvt(L); if (ctN != null) sN.cvt = ctN; try { await L.send("10C0", 2000); } catch (e) {} }
           if (Date.now() - car.lastMil > 120000) { car.lastMil = Date.now(); try { await readDtcReal(true); } catch (e) {} }
           if (NIS_TRACE && my === session) { try { await nisTraceStep(L, sN); } catch (e) {} }
           if (my === session) onSample(Object.assign({}, sN, { speed: sN.speed != null ? sN.speed : gpsSpeed() }));
@@ -965,7 +966,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         } catch (e) { if (++fails > 5) throw e; }
       }
       if (!has42 && n % 4 === 1) { var av = await readAtrv(L); if (av != null) s.volt = av; }
-      if (isCan && car.cvt !== "no" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ct = await readCvt(L); if (ct != null) s.cvt = ct; }
+      if (isCan && car.cvt !== "no" && gbType() !== "dht" && gbType() !== "mt" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ct = await readCvt(L); if (ct != null) s.cvt = ct; }
       if (Date.now() - car.lastMil > 60000) { car.lastMil = Date.now(); try { await checkNewDtc(L); } catch (e) {} }
       if (my !== session) break;
       if (s.speed != null || s.rpm != null) { if (s.speed == null) s.speed = 0; if (s.rpm == null) s.rpm = 0; onSample(Object.assign({}, s)); }
@@ -974,6 +975,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   /* ---------- Extra car data: VIN, CVT (Nissan), battery, freeze frame, new codes ---------- */
   var car = { cvt: "?", cvtFail: 0, lastCvt: 0, lastMil: 0, milCount: null, known: null, volts: [], rest: null, engOn: false };
+  /* тип коробки по модели: cvt — вариатор (Nissan, читаем температуру масла), dht — гибридная BYD, mt — механика/не читается, ? — неизвестно */
+  function gbType() { var M = null; try { M = schemeFor(); } catch (e) {} return (M && M.gb) || "?"; }
+  function gbShow() { var g = gbType(); return car.cvt === "ok" || g === "cvt" || (g === "?" && car.cvt !== "no" && !!link); }
   function resetCar() { car.cvt = "?"; car.cvtFail = 0; car.lastCvt = 0; car.lastMil = 0; car.milCount = null; car.known = null; car.volts = []; car.rest = null; car.engOn = false; }
   function isoBytes(raw, prefix) {
     var h = String(raw || "").split(/[\r\n]+/).map(function (l) { return l.replace(/\s+/g, "").toUpperCase(); })
@@ -2044,8 +2048,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   }
   var MODELS = [
     { id: "altima", name: "Nissan Altima 2.5 (QR25DE) 2007–2012", vin: /^1N4A[LB]/, LOC: LOC, CODE: CODE_LOC, build: buildAltima,
-      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss", dash: { spd: 260 } },
-    { id: "b15d2", name: "Chevrolet Cobalt / Gentra / Nexia R3 1.5 (B15D2)", vin: null, build: buildB15,
+      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss", dash: { spd: 260 }, gb: "cvt" },
+    { id: "b15d2", gb: "mt", name: "Chevrolet Cobalt / Gentra / Nexia R3 1.5 (B15D2)", vin: null, build: buildB15,
       LOC: {
         crank: { n: "Датчик коленвала", w: "Спереди двигателя (со стороны радиатора), внизу у коробки: прямо под масляным фильтром. Подлезать удобнее снизу.", c: "Разъём и провод: при замене масла их часто заливает. Чистоту датчика, болт крепления, сигнальный венец.", v: [-0.4, 0.15, 6.5] },
         cam: { n: "Датчик распредвала", w: "Сзади на головке блока (со стороны салона), ближе к коробке, под впускным коллектором.", c: "Разъём, масло в разъёме, натяжение цепи ГРМ (P0016).", v: [2.7, 0.6, 5.5] },
@@ -2118,7 +2122,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     [[-3.0, 1.9], [3.3, 1.9]].forEach(function (q) { var t = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.5, 24), mat(0x22262b, 0.18)); t.rotation.z = Math.PI / 2; t.position.set(q[0], 0.3, q[1]); t.material.depthWrite = false; root.add(t); });
     return {};
   }
-  MODELS.push({ id: "byd-dmi15", name: "BYD DM-i 1.5L (Song PLUS / Song PRO / Chazor / Qin PLUS / Qin L / Seal 5–6 / Sealion 5 / Atto 2)", vin: /^NTH/, build: buildBYD,
+  MODELS.push({ gb: "dht", id: "byd-dmi15", name: "BYD DM-i 1.5L (Song PLUS / Song PRO / Chazor / Qin PLUS / Qin L / Seal 5–6 / Sealion 5 / Atto 2)", vin: /^NTH/, build: buildBYD,
     LOC: {
       crank: { n: "Датчик коленвала", w: "Спереди внизу двигателя, со стороны гибридной коробки (EHS), рядом с датчиком давления масла. Доступ снизу: снимают защиту (брызговик) подрамника. Крепится одним болтом.", c: "Разъём и провод, чистоту датчика, болт (момент 10 Н·м).", v: [-0.5, 0.1, 6] },
       cam: { n: "Датчик фаз распредвала", xray: ["airbox"], w: "На головке блока сверху, под корпусом воздушного фильтра: чтобы добраться, снимают воздуховод и корпус фильтра.", c: "Разъём, масло на кольце, жгут под фильтром. Беречь от ударов и магнитов.", v: [-0.6, 0.9, 6] },
@@ -2224,7 +2228,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     Object.keys(base.CODE).forEach(function (c) { if (LOC[base.CODE[c]]) CODE[c] = base.CODE[c]; });
     ["P0234", "P0236", "P0237", "P0238", "P0299", "P2227", "P2228", "P2229"].forEach(function (c) { CODE[c] = "boost"; });
     ["P0033", "P0034", "P0035", "P0045", "P0046", "P0047", "P0048", "P2563"].forEach(function (c) { CODE[c] = "turbo"; });
-    MODELS.push({ id: "byd-dmi15t", name: "BYD DM-i 1.5T поперечный (Song PLUS 1.5Ti / Seal U 1.5T)", build: buildBYDT, LOC: LOC, CODE: CODE,
+    MODELS.push({ gb: "dht", id: "byd-dmi15t", name: "BYD DM-i 1.5T поперечный (Song PLUS 1.5Ti / Seal U 1.5T)", build: buildBYDT, LOC: LOC, CODE: CODE,
       anchors: [{ t: "Двигатель", p: [2.0, 0.6, 0.85] }, { t: "Гибридная коробка EHS", p: [-1.35, 1.2, 0.9] }, { t: "Турбина (перед)", p: [0.9, 2.0, 1.5] }, { t: "Впуск (сзади)", p: [2.3, 2.3, -1.3] }, { t: "Интеркулер", p: [-1.4, 1.15, 2.45] }, { t: "Щит салона", p: [3.2, 2.6, -2.3] }],
       ctx: { crank: [{ t: "Впускной коллектор (снять)", p: [1.2, 2.35, -1.2] }, { t: "Водосток у стекла (снять)", p: [0, 3.3, -2.0] }], knock: [{ t: "Впускной коллектор (снять)", p: [1.2, 2.35, -1.2] }],
         boost: [{ t: "Бампер и левый дефлектор (снять)", p: [-1.4, 1.2, 2.7] }], cam: [{ t: "Корпус фильтра (снять)", p: [-0.6, 3.25, -0.4] }], ehs: [{ t: "Высокое напряжение!", p: [-0.4, 2.6, -0.6], hot: true }] },
@@ -2300,7 +2304,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     Object.keys(base.CODE).forEach(function (c) { if (LOC[base.CODE[c]]) CODE[c] = base.CODE[c]; });
     ["P0011", "P0012", "P0014", "P0015", "P0365", "P0366", "P0367", "P0368", "P0369", "P0017", "P0018", "P0019"].forEach(function (c) { CODE[c] = "cam"; });
     ["P0544", "P0545", "P0546", "P2080", "P2084", "P0420"].forEach(function (c) { if (c !== "P0420") CODE[c] = "gpf"; });
-    MODELS.push({ id: "byd-dmo20t", name: "BYD DM-o 2.0T продольный (B8)", build: function (api) { var r = buildBYD20(api); return r; }, LOC: LOC, CODE: CODE,
+    MODELS.push({ gb: "dht", id: "byd-dmo20t", name: "BYD DM-o 2.0T продольный (B8)", build: function (api) { var r = buildBYD20(api); return r; }, LOC: LOC, CODE: CODE,
       anchors: [{ t: "Перед машины", p: [0.2, -0.2, 2.6] }, { t: "Впуск (слева)", p: [-0.8, 2.3, 1.3] }, { t: "Выпуск (справа)", p: [1.2, 2.1, 1.3] }, { t: "Гибридная коробка", p: [0.2, 1.3, -1.8] }, { t: "Щит салона", p: [2.8, 2.6, -2.3] }],
       ctx: { tmap: [{ t: "Высоковольтная коробка (отвести)", p: [-1.0, 2.95, -0.3], hot: true }], cam: [{ t: "ТНВД", p: [0.75, 2.75, 1.3] }], oilp: [{ t: "Электропомпа (снять)", p: [0.2, 0.85, 2.15] }],
         knock: [{ t: "Водяной интеркулер", p: [-0.85, 2.7, 0.6] }], ehs: [{ t: "Высокое напряжение!", p: [1.6, 1.9, -0.6], hot: true }] },
@@ -2326,7 +2330,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     L.ecm = { n: "Блок управления двигателем (ECM)", w: "В моторном отсеке на кронштейне, у кронштейна жгута моторного отсека. Место на схеме примерное.", c: "Разъёмы блока, массу, предохранители питания.", v: L.ecm.v };
     var CODE = JSON.parse(JSON.stringify(b.CODE));
     ["P0400", "P0401", "P0403", "P0404", "P0405", "P0406"].forEach(function (c) { CODE[c] = "egr"; });
-    MODELS.push({ id: "byd-dmo15t", name: "BYD DM-o 1.5T продольный (B5, Shark / Shark 6, Atto 8)", build: buildDMO, LOC: L, CODE: CODE,
+    MODELS.push({ gb: "dht", id: "byd-dmo15t", name: "BYD DM-o 1.5T продольный (B5, Shark / Shark 6, Atto 8)", build: buildDMO, LOC: L, CODE: CODE,
       anchors: b.anchors, ctx: { tmap: b.ctx.tmap, ehs: b.ctx.ehs },
       note: "Схема по руководству по ремонту BYD (WSM) для B5 DM-o 2025 1.5T; у Shark и Atto 8 тот же мотор. Мотор стоит вдоль машины. Расположение примерное." });
   })();
@@ -2739,6 +2743,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   function carName() { var v = carVin(); if (!v) return "Машина"; var md = /^1N4A[LB]/.test(v) ? "Nissan Altima" + (v.charAt(7) === "D" ? " 2.5" : "") : /^NTHC/.test(v) ? "BYD Song PLUS DM-i" : (WMI[v.slice(0, 3)] || "Автомобиль"); return md + (vinYear(v) ? " · " + vinYear(v) : ""); }
   function renderCar() {
     try { buildGauges(); } catch (e) {}
+    try { renderTiles(car.lastS || {}); updateLamps(car.lastS || null); } catch (e) {}
     var v = carVin(), ecu = lsGet("obdVin", null), user = lsGet("obdVinUser", null);
     var live = /^pill live/.test(statusEl.className) || demo;
     $("#carLine").innerHTML = (v ? (live ? "" : '<span style="color:var(--muted,#8a97a6)">Последняя машина: </span>') + "<b" + (live ? "" : ' style="opacity:.6"') + ">" + esc(carName()) + "</b> · VIN " + esc(v) : "Модель и VIN определятся при подключении") +
