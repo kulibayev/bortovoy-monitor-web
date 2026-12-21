@@ -72,13 +72,17 @@ button:disabled { opacity: .45; cursor: default; }
 .g-unit { font-family: var(--mono); font-size: 10px; fill: var(--muted); text-anchor: middle; }
 .g-name { font-family: var(--display); font-size: 11px; letter-spacing: .14em; fill: var(--muted); text-anchor: middle; font-weight: 600; }
 .g-tick { font-family: var(--mono); font-size: 9px; fill: var(--muted); text-anchor: middle; dominant-baseline: middle; }
-.lamps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 12px; }
-.lamp { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); color: #5b6673; font-size: 13px; }
-.lamp svg { width: 22px; height: 22px; flex: none; }
-.lamp.on.amber { color: #f5a524; border-color: #f5a524; background: rgba(245,165,36,.1); }
-.lamp.on.red { color: #ff5d63; border-color: #ff5d63; background: rgba(255,93,99,.1); }
-.lamp.on.green { color: #3ddc97; border-color: #3ddc97; background: rgba(61,220,151,.1); }
-.lamp.on.blue { color: #4cc2ff; border-color: #4cc2ff; background: rgba(76,194,255,.1); }
+.lamps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; padding: 6px 4px 8px; border-top: 1px solid var(--line); margin-top: 2px; }
+.lamp { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 58px; color: #2b3542; }
+.lamp svg { width: 34px; height: 34px; }
+.lamp span { font-size: 10px; line-height: 1.15; color: #4a5562; text-align: center; white-space: nowrap; }
+.lamp.on svg { filter: drop-shadow(0 0 5px currentColor); }
+.lamp.on span { color: currentColor; }
+.lamp.on.amber { color: #ffb020; }
+.lamp.on.red { color: #ff4040; }
+.lamp.on.green { color: #31d17c; }
+.lamp.on.blue { color: #3d8bff; }
+.lamps .sub { width: 100%; text-align: center; font-size: 11px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 12px; padding: 10px 12px; min-height: 82px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
 .tile.ok { border-left-color: var(--good); }
@@ -179,9 +183,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   <section class="card cluster" aria-label="Скорость и обороты">
     <div class="gauge" id="gSpeed"></div>
     <div class="gauge" id="gRpm"></div>
+    <div class="lamps" id="lamps" aria-label="Контрольные лампы"></div>
   </section>
-
-  <section class="card lamps" id="lamps" aria-label="Табло"></section>
   <section class="tiles" id="tiles" aria-label="Датчики"></section>
 
   <section class="card">
@@ -345,7 +348,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.61<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.62<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -572,12 +575,13 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   /* ---------- Sample sink ---------- */
   /* ---------- Табло: значки как на приборной панели ---------- */
   var LAMP_ICONS = {
-    eng: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 10h2V8h4V6h4v2h3l2 3h2v5h-2l-2 2H9l-2-2H4z"/><path d="M2 11v4"/></svg>',
-    bat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M7 7V5h3v2M14 7V5h3v2M7 13h4M15 11v4M13 13h4"/></svg>',
-    temp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v11"/><circle cx="12" cy="17" r="3"/><path d="M12 6h3M12 9h3M4 21c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 4 0"/></svg>',
-    cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10l5-3v10l-5-3z"/><circle cx="9.5" cy="12" r="2.5"/></svg>',
-    cvt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>'
+    eng: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 10.5h1.6v2H5V9.3h1.8L8.4 7.7H11V6.3H8V5h8v1.3h-3v1.4h3.6l1.6 1.6h1.4v1.9H21V8.6h1.4v9H21v-2.3h-1.4v2.4L17 20.3H8.6l-2.3-2.4H5v-2.3H3.6v2.1H2z"/></svg>',
+    bat: '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M2.5 8h19v12h-19z M5 5.5h4V8H5z M15 5.5h4V8h-4z M5.2 13.3h4.4v1.5H5.2z M14.4 13.3h4.4v1.5h-4.4z M15.85 11.85h1.5v4.4h-1.5z"/></svg>',
+    temp: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M10.8 2.5h2.4v9.6a3.4 3.4 0 1 1-2.4 0z M13.9 4.5h2.6v1.3h-2.6z M13.9 7.2h2.6v1.3h-2.6z M13.9 9.9h2.6v1.3h-2.6z"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M2.5 19.5c1.6-1.4 3.2-1.4 4.8 0s3.2 1.4 4.8 0 3.2-1.4 4.8 0 3.2 1.4 4.6 0"/></svg>',
+    cvt: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-dasharray="2.7 2.7"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="currentColor" d="M11 7.6h2v5.6h-2z M11 14.6h2v2h-2z"/></svg>',
+    cam: '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M2.5 7.5h13v9h-13z M9 9.5a2.5 2.5 0 1 0 0.01 0z M16.5 10.5l5-3v9l-5-3z"/></svg>'
   };
+
   var LAMPS = [
     { k: "eng", n: "Двигатель", c: "amber", tip: "есть ошибки двигателя" },
     { k: "bat", n: "Зарядка", c: "red", tip: "генератор не заряжает" },
@@ -646,7 +650,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   var lampLow = 0;
   function updateLamps(s) {
     var box = $("#lamps"); if (!box) return;
-    if (!box.firstChild) box.innerHTML = LAMPS.map(function (l) { return '<div class="lamp" id="lamp-' + l.k + '" title="' + l.tip + '">' + (LAMP_ICONS[l.k] || "") + '<span>' + l.n + '</span></div>'; }).join("") + '<div class="sub" style="width:100%;margin-top:2px">Масло, топливо, свет, двери и другие значки появятся после «Исследования значков».</div>';
+    if (!box.firstChild) box.innerHTML = LAMPS.map(function (l) { return '<div class="lamp" id="lamp-' + l.k + '" title="' + l.tip + '">' + (LAMP_ICONS[l.k] || "") + '<span>' + l.n + '</span></div>'; }).join("") ;
     var st = {};
     st.eng = NIS ? (car.engN || 0) > 0 : !!car.mil;
     if (s && s.volt != null && s.rpm > 500) { lampLow = s.volt < 12.8 ? lampLow + 1 : 0; }
@@ -657,7 +661,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var cn = cam.near && cam.near.d <= 700 ? cam.near : null, spd = (s && s.speed != null) ? s.speed : gps.v;
     st.cam = !!cn;
     var ce = $("#lamp-cam");
-    if (ce) { ce.style.display = opts.cams ? "" : "none"; ce.querySelector("span").textContent = cn ? "Камера " + Math.round(cn.d) + " м" + (cn.c.lim ? " · " + cn.c.lim : "") : "Камера"; }
+    if (ce) { ce.style.display = opts.cams ? "" : "none"; ce.querySelector("span").textContent = cn ? Math.round(cn.d) + " м" + (cn.c.lim ? " · " + cn.c.lim : "") : "Камера"; }
     LAMPS.forEach(function (l) { var e = $("#lamp-" + l.k); if (e) e.className = "lamp" + (st[l.k] ? " on " + (l.k === "cam" && cn && cn.c.lim && spd > cn.c.lim + 3 ? "red" : l.c) : ""); });
   }
   function onSample(s) {
