@@ -76,6 +76,9 @@ button:disabled { opacity: .45; cursor: default; }
 .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
 .notice { border-color: rgba(255,176,46,.45); background: rgba(255,176,46,.07); font-size: 14px; }
 .notice[hidden] { display: none; }
+.notice .nx { display: none; }
+.notice.float { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); width: min(620px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; margin: 0; z-index: 60; background: #241d10; border-color: #ffb02e; box-shadow: 0 10px 34px rgba(0,0,0,.6); font-size: 16px; padding: 14px 58px 14px 16px; }
+.notice.float .nx { display: grid; place-items: center; position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 18px; }
 .cluster { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 6px 2px; }
 .gauge svg { width: 100%; height: auto; display: block; }
 .g-track { fill: none; stroke: #232b33; stroke-width: 11; }
@@ -381,7 +384,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.69<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.70<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -695,7 +698,12 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         var dir = e.tags && parseFloat(e.tags.direction); l.push({ la: e.lat, lo: e.lon, lim: lim, hd: isNaN(dir) ? null : dir, src: "osm" }); n++;
       });
       cam.list = l; camSave(); showNotice("Из карты загружено камер: " + n + ". Своих отметок можно добавлять сколько угодно кнопкой «Камера здесь».");
-    } catch (e) { showNotice("Не удалось загрузить камеры из карты: " + esc(e.message || e) + ". Нужен интернет."); }
+    } catch (e) {
+      var em = String(e && e.message || e); slogAdd("камеры OSM: " + em);
+      showNotice(navigator.onLine === false || /resolve host|failed to fetch|load failed|network|connect/i.test(em)
+        ? "<b>Камеры не загрузились: нет интернета.</b><br>Включите Wi-Fi или раздайте интернет с телефона и нажмите кнопку ещё раз. Загрузить нужно один раз, дальше камеры работают без интернета."
+        : "<b>Камеры не загрузились: сервер карты не ответил.</b><br>Попробуйте ещё раз через несколько минут.");
+    }
     b.disabled = false; b.textContent = "Загрузить камеры из карты (OSM)";
   }
   var lampLow = 0;
@@ -736,7 +744,19 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   var statusEl = $("#status");
   function setStatus(kind, text) { var was = statusEl.className; statusEl.className = "pill " + kind; $("#statusText").textContent = text;
     var busy = kind === "live" || /Подключаюсь|Переподключ|Быстрое|Ищу|Поиск/.test(text); var bb = $("#btnBle"); if (bb) { bb.disabled = busy; bb.title = busy ? "Адаптер уже подключён" : ""; } if (was !== statusEl.className) { try { renderCar(); } catch (e) {} } }
-  function showNotice(html) { var n = $("#notice"); if (html) { n.innerHTML = html; n.hidden = false; } else n.hidden = true; }
+  /* сообщение: обычно под кнопками вверху; если это место не видно (страница прокручена или открыто меню), всплывает внизу экрана */
+  var noticeT = 0;
+  function showNotice(html) {
+    var n = $("#notice"); clearTimeout(noticeT); n.classList.remove("float");
+    if (!html) { n.hidden = true; return; }
+    n.innerHTML = '<div role="status">' + html + '</div><button class="nx" type="button" aria-label="Закрыть">✕</button>'; n.hidden = false;
+    n.querySelector(".nx").onclick = function () { showNotice(null); };
+    var r = n.getBoundingClientRect(), dr = $("#drawer");
+    if (r.top >= 0 && r.bottom <= window.innerHeight && !(dr && dr.classList.contains("open"))) return;
+    n.classList.add("float");
+    if (n.querySelectorAll("button").length > 1 || n.textContent.length > 300) return;
+    noticeT = setTimeout(function () { if (/live/.test(statusEl.className)) n.hidden = true; else n.classList.remove("float"); }, 10000);
+  }
 
   /* ---------- Fault codes ---------- */
   var DTC = {
