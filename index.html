@@ -381,7 +381,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.68<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.69<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -734,7 +734,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   /* ---------- Status ---------- */
   var statusEl = $("#status");
-  function setStatus(kind, text) { var was = statusEl.className; statusEl.className = "pill " + kind; $("#statusText").textContent = text; if (was !== statusEl.className) { try { renderCar(); } catch (e) {} } }
+  function setStatus(kind, text) { var was = statusEl.className; statusEl.className = "pill " + kind; $("#statusText").textContent = text;
+    var busy = kind === "live" || /Подключаюсь|Переподключ|Быстрое|Ищу|Поиск/.test(text); var bb = $("#btnBle"); if (bb) { bb.disabled = busy; bb.title = busy ? "Адаптер уже подключён" : ""; } if (was !== statusEl.className) { try { renderCar(); } catch (e) {} } }
   function showNotice(html) { var n = $("#notice"); if (html) { n.innerHTML = html; n.hidden = false; } else n.hidden = true; }
 
   /* ---------- Fault codes ---------- */
