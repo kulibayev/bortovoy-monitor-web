@@ -384,7 +384,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.70<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.71<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -426,6 +426,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   /* шкалы как на панели машины: по модели или из настроек */
   var setSpeed, setRpm, gaugeKey = "";
   function spdLabels(max) {
+    if (max % 40 === 20 && max >= 220) { var o2 = [0]; for (var w = 20; w <= max; w += 40) o2.push(w); return o2; } /* 220, 260: последняя цифра шкалы всегда видна */
     var steps = [50, 40, 30, 20], st = 50;
     for (var i = 0; i < steps.length; i++) { var n = max / steps[i]; if (max % steps[i] === 0 && n >= 4 && n <= 7) { st = steps[i]; break; } }
     var out = []; for (var v = 0; v <= max; v += st) out.push(v); return out;
@@ -2110,7 +2111,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   }
   var MODELS = [
     { id: "altima", name: "Nissan Altima 2.5 (QR25DE) 2007–2012", vin: /^1N4A[LB]/, LOC: LOC, CODE: CODE_LOC, build: buildAltima,
-      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss", dash: { spd: 260 }, gb: "cvt" },
+      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss", dash: { spd: 260, rpm: [8000, 7000] }, gb: "cvt" },
     { id: "b15d2", gb: "mt", name: "Chevrolet Cobalt / Gentra / Nexia R3 1.5 (B15D2)", vin: null, build: buildB15,
       LOC: {
         crank: { n: "Датчик коленвала", w: "Спереди двигателя (со стороны радиатора), внизу у коробки: прямо под масляным фильтром. Подлезать удобнее снизу.", c: "Разъём и провод: при замене масла их часто заливает. Чистоту датчика, болт крепления, сигнальный венец.", v: [-0.4, 0.15, 6.5] },
