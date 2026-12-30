@@ -80,6 +80,13 @@ button:disabled { opacity: .45; cursor: default; }
 .notice.float { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); width: min(620px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; margin: 0; z-index: 60; background: #241d10; border-color: #ffb02e; box-shadow: 0 10px 34px rgba(0,0,0,.6); font-size: 16px; padding: 14px 58px 14px 16px; }
 .notice.float .nx { display: grid; place-items: center; position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 18px; }
 .cluster { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 8px 6px 2px; }
+.cluster.tri { padding: 0 0 2px; gap: 0; background: #07080c; overflow: hidden; }
+.cluster.tri .gauge { display: none; }
+#gDash { grid-column: 1 / -1; } #gDash[hidden] { display: none; }
+#gDash svg.dash { display: block; width: 100%; max-height: 60vh; font-family: "Segoe UI", Roboto, system-ui, sans-serif; }
+.nd { transition: transform .3s linear; }
+.dl { color: #20232c; } .dl.on.amber { color: #ffb400; } .dl.on.red { color: #ff3b30; }
+@media (prefers-reduced-motion: reduce) { .nd { transition: none; } }
 .gauge svg { width: 100%; height: auto; display: block; }
 .g-track { fill: none; stroke: #232b33; stroke-width: 11; }
 .g-red { fill: none; stroke: var(--crit); stroke-width: 11; opacity: .55; }
@@ -184,6 +191,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   .wrap > header { grid-column: 1; }
   .wrap > .controls { grid-column: 2; align-self: end; justify-content: flex-end; }
   .wrap > .cluster { grid-column: 1; }
+  .wrap > .cluster.tri { grid-column: 1 / -1; }
+  .cluster.tri .lamps { display: none; }
+  .wrap > .cluster.tri + .tiles { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .wrap > .tiles { grid-column: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wrap > #histCard, .wrap > #svcCard, .wrap > #batCard, .wrap > #servCard, .wrap > #camCard, .wrap > #setCard, .wrap > #slogCard, .wrap > #rsCard, .wrap > #refCard { grid-column: auto; }
   .lamp svg { width: 40px; height: 40px; } .lamp { width: 66px; } .lamp span { font-size: 11px; }
@@ -217,6 +227,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   <div class="card notice" id="notice" hidden></div>
 
   <section class="card cluster" aria-label="Скорость и обороты">
+    <div id="gDash" hidden></div>
     <div class="gauge" id="gSpeed"></div>
     <div class="gauge" id="gRpm"></div>
     <div class="lamps" id="lamps" aria-label="Контрольные лампы"></div>
@@ -339,8 +350,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <label class="opt"><input type="checkbox" id="optAwake"><span>Не гасить экран при подключении<small>Удобно, если телефон стоит в держателе как бортовой компьютер.</small></span></label>
     <label class="opt"><input type="checkbox" id="optBg"><span>Работать в фоне<small>Запись поездки продолжается при выключенном экране, в шторке будет уведомление.</small></span></label>
     <label class="opt"><input type="checkbox" id="optVoice"><span>Голосовые предупреждения<small>Перегрев, вариатор, напряжение, новая ошибка, пора на ТО: телефон скажет вслух.</small></span></label>
+    <div class="field"><span>Вид приборов:</span><select id="dashSel"><option value="">как в машине</option><option value="tri">три шкалы с подсветкой</option><option value="simple">простой</option></select></div>
     <div class="field"><span>Шкала спидометра:</span><select id="spdSel"><option value="0">как в машине</option><option>160</option><option>180</option><option>200</option><option>220</option><option>240</option><option>260</option><option>280</option><option>300</option></select></div>
-    <div class="field"><span>Тахометр (до / красная зона):</span><select id="rpmSel"><option value="">как в машине</option><option value="6000/5000">6000 / 5000</option><option value="7000/6000">7000 / 6000</option><option value="7000/6500">7000 / 6500</option><option value="8000/6500">8000 / 6500</option><option value="8000/7000">8000 / 7000</option></select></div>
+    <div class="field"><span>Тахометр (до / красная зона):</span><select id="rpmSel"><option value="">как в машине</option><option value="6000/5000">6000 / 5000</option><option value="7000/6000">7000 / 6000</option><option value="7000/6500">7000 / 6500</option><option value="8000/6200">8000 / 6200</option><option value="8000/6500">8000 / 6500</option><option value="8000/7000">8000 / 7000</option></select></div>
     <div class="field"><span>Цена топлива, сум за литр:</span><input type="number" inputmode="numeric" id="priceIn" placeholder="например 11000"></div>
     <h2 style="margin-top:14px">Telegram</h2>
     <div class="sub">1. В Telegram откройте @BotFather, отправьте /newbot и получите токен. 2. Вставьте токен сюда. 3. Откройте своего бота, нажмите «Старт», затем «Привязать».</div>
@@ -384,7 +396,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.71<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.72<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -431,15 +443,75 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     for (var i = 0; i < steps.length; i++) { var n = max / steps[i]; if (max % steps[i] === 0 && n >= 4 && n <= 7) { st = steps[i]; break; } }
     var out = []; for (var v = 0; v <= max; v += st) out.push(v); return out;
   }
+  /* ---------- Панель из трёх шкал с подсветкой (углы и цифры сняты с фото панели) ---------- */
+  var dash = null;
+  function makeDash(host, c) {
+    var D = Math.PI / 180, T = { x: 275, y: 370, a: 146.5, w: 182 }, S = { x: 800, y: 357, a: 167.5, w: 204 }, F = { x: 1258, y: 400, a: 146, w: 74 }, H = { x: 1380, y: 400, a: 40, w: -78 };
+    function P(g, a, r) { return (g.x + r * Math.cos(a * D)).toFixed(1) + " " + (g.y + r * Math.sin(a * D)).toFixed(1); }
+    function arc(g, a0, a1, r) { return "M" + P(g, a0, r) + "A" + r + " " + r + " 0 " + (a1 - a0 > 180 ? 1 : 0) + " 1 " + P(g, a1, r); }
+    function ln(g, a, r0, r1, w, col) { return '<path d="M' + P(g, a, r0) + "L" + P(g, a, r1) + '" stroke="' + col + '" stroke-width="' + w + '"/>'; }
+    function tx(g, a, r, size, t, len) { var p = P(g, a, r).split(" "); return '<text x="' + p[0] + '" y="' + p[1] + '" font-size="' + size + '" text-anchor="middle" dominant-baseline="central" font-weight="600"' + (len ? ' textLength="' + len + '" lengthAdjust="spacingAndGlyphs"' : "") + '>' + t + '</text>'; }
+    function face(g, r) { return '<circle cx="' + g.x + '" cy="' + g.y + '" r="' + r + '" fill="url(#dFace)"/>'; }
+    function ring(g, a0, a1, r) { return '<path d="' + arc(g, a0, a1, r) + '" stroke="#ff4a1c" stroke-width="9"/><path d="' + arc(g, a0, a1, r) + '" stroke="#ffb27a" stroke-width="2.5"/>'; }
+    function needle(id, g, len, w, hub) { return '<g><circle cx="' + g.x + '" cy="' + g.y + '" r="' + hub + '" fill="#08080c" stroke="#5a1410" stroke-width="3"/><g transform="translate(' + g.x + " " + g.y + ')"><g class="nd" id="' + id + '" style="transform:rotate(' + g.a + 'deg)"><path d="M0 -' + w + "L" + len + " -3L" + len + " 3L0 " + w + 'Z" fill="#ff7a1a" stroke="#ff3d12" stroke-width="3" stroke-linejoin="round"/><path d="M8 0H' + (len - 10) + '" stroke="#ffd08a" stroke-width="4" stroke-linecap="round"/></g></g></g>'; }
+    function icon(k, x, y, z) { return '<g class="dl" id="dl-' + k + '">' + LAMP_ICONS[k].replace("<svg ", '<svg x="' + x + '" y="' + y + '" width="' + z + '" height="' + z + '" ') + "</g>"; }
+    var W = "#f4f7ff", R = "#ff4433", t = "", v, a;
+    /* тахометр */
+    var rm = c.rpm[0], red = c.rpm[1], rp = "", sp = "";
+    for (v = 0; v <= rm; v += 250) { a = T.a + T.w * v / rm; var mj = v % 1000 === 0; rp += ln(T, a, mj ? 188 : v % 500 ? 202 : 194, 215, mj ? 13 : 5, v > red ? R : W); if (mj) rp += tx(T, a, 156, 46, v / 1000); }
+    rp += '<path d="' + arc(T, T.a + T.w * red / rm, T.a + T.w, 212) + '" fill="none" stroke="' + R + '" stroke-width="10"/>';
+    /* спидометр */
+    for (v = 0; v <= c.spd; v += 5) { a = S.a + S.w * v / c.spd; var m20 = v % 20 === 0; sp += ln(S, a, m20 ? 238 : v % 10 ? 254 : 246, 268, m20 ? 14 : 4, W); if (m20) sp += v % 40 ? tx(S, a, 212, 32, v, v > 99 ? 42 : 0) : tx(S, a, 206, 48, v, v > 99 ? 64 : 0); }
+    /* топливо и температура */
+    var fu = "", te = "", i;
+    for (i = 0; i <= 4; i++) fu += ln(F, F.a + F.w * i / 4, 108, 132, i % 4 ? 6 : 11, W);
+    [0, .13, .87, 1].forEach(function (q) { te += ln(H, H.a + H.w * q, 108, 132, q === 0 || q === 1 ? 11 : 7, W); });
+    host.innerHTML = '<svg class="dash" viewBox="0 0 1616 660" role="img" aria-label="Приборная панель"><defs><radialGradient id="dFace"><stop offset="0" stop-color="#1c0709"/><stop offset=".45" stop-color="#0b0a12"/><stop offset=".85" stop-color="#0d0d18"/><stop offset="1" stop-color="#3a0d0c"/></radialGradient><linearGradient id="dHood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aab0c4"/><stop offset="1" stop-color="#3a3d4c"/></linearGradient></defs>' +
+      '<g fill="none" stroke="url(#dHood)" stroke-width="16"><path d="' + arc(T, 200, 318, 256) + '"/><path d="' + arc({ x: 1335, y: 392 }, 222, 340, 256) + '"/><path d="' + arc(S, 208, 332, 312) + '" stroke-width="20"/></g>' +
+      '<g fill="none">' + face(T, 240) + ring(T, 0, 359.9, 240) + face({ x: 1335, y: 392 }, 240) + ring({ x: 1335, y: 392 }, 180, 405, 240) + face(S, 291) + ring(S, 135, 405, 291) + '</g>' +
+      '<g fill="' + W + '">' + rp + '<text x="283" y="262" font-size="21" text-anchor="middle">x1000 об/мин</text>' + sp + '<text x="800" y="238" font-size="28" text-anchor="middle">км/ч</text>' +
+      '<g id="dFuel">' + fu + tx({ x: 1208, y: 330 }, 0, 0, 38, "F") + tx({ x: 1208, y: 478 }, 0, 0, 38, "E") + '<text id="dFuelT" x="1222" y="403" font-size="24" text-anchor="middle" dominant-baseline="central">топливо</text></g>' + te + tx({ x: 1424, y: 330 }, 0, 0, 38, "H") + tx({ x: 1424, y: 478 }, 0, 0, 38, "C") + '</g>' +
+      icon("eng", 372, 344, 64) + icon("bat", 372, 424, 56) + icon("cvt", 300, 470, 58) + icon("temp", 1500, 374, 52) +
+      needle("ndR", T, 205, 9, 62) + needle("ndS", S, 252, 10, 60) + needle("ndF", F, 104, 7, 40) + needle("ndT", H, 104, 7, 40) +
+      '<g id="dLcd"><rect x="630" y="438" width="340" height="150" rx="8" fill="#ff9d0a" stroke="#5a2003" stroke-width="6"/><g fill="#2a0d00" font-weight="700"><text id="lcA" x="722" y="514" font-size="112" text-anchor="middle" dominant-baseline="central"></text><text id="lcB" x="884" y="492" font-size="60" text-anchor="middle" dominant-baseline="central"></text><text id="lcC" x="884" y="548" font-size="34" text-anchor="middle" dominant-baseline="central"></text></g></g>' +
+      '<g id="dOdo" style="cursor:pointer"><rect x="1190" y="528" width="250" height="88" rx="6" fill="#2a0c02" stroke="#5a2003" stroke-width="3"/><g fill="#ffa31a" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="700" text-anchor="end"><text id="odA" x="1428" y="566" font-size="40"></text><text id="odB" x="1428" y="604" font-size="30"></text></g></g></svg>';
+    function rot(id, g, f) { $("#" + id).style.transform = "rotate(" + (g.a + g.w * Math.max(0, Math.min(1.01, f))).toFixed(2) + "deg)"; }
+    dash = { rot: rot, F: F, H: H };
+    setSpeed = function (x) { dash.spd = x; rot("ndS", S, (x || 0) / c.spd); dashLcd(); };
+    setRpm = function (x) { rot("ndR", T, (x || 0) / rm); };
+    $("#dOdo").addEventListener("click", function () { if (window.openMenu) openMenu(true, "svcCard"); });
+    ["eng", "bat", "cvt", "temp"].forEach(function (k) { $("#dl-" + k).addEventListener("click", function () { var l = LAMPS.filter(function (q) { return q.k === k; })[0]; showNotice("<b>" + l.n + "</b> — " + (/ on /.test(this.className.baseVal + " ") ? "горит: " : "загорится, если ") + l.tip + "."); }); });
+  }
+  function dashLcd() {
+    if (!dash) return; var cn = dash.cam, s = dash.s || {};
+    if (cn) { $("#lcA").textContent = cn.c.lim || "!"; $("#lcB").textContent = Math.round(cn.d) + " м"; $("#lcC").textContent = "камера"; $("#dLcd rect").setAttribute("fill", cn.c.lim && (dash.spd || 0) > cn.c.lim + 3 ? "#ff4a2a" : "#ffd21a"); return; }
+    $("#dLcd rect").setAttribute("fill", "#ff9d0a");
+    $("#lcA").textContent = dash.spd == null ? "—" : Math.round(dash.spd);
+    var lph = s.maf != null ? s.maf * 3600 / (14.7 * 745) : null, mv = (dash.spd || 0) >= 5;
+    $("#lcB").textContent = lph == null ? "—" : mv ? Math.min(99.9, lph / dash.spd * 100).toFixed(1) : lph.toFixed(1);
+    $("#lcC").textContent = mv ? "л/100" : "л/ч";
+  }
+  function dashInfo(s, cn, st) {
+    if (!dash) return; dash.s = s; dash.cam = cn; dashLcd();
+    var t = s && s.coolant, f = t == null ? 0 : t <= 50 ? 0 : t < 75 ? (t - 50) / 25 * .5 : t <= 102 ? .5 : .5 + (t - 102) / 16 * .5;
+    dash.rot("ndT", dash.H, f);
+    var fl = s && s.fuel; $("#ndF").parentNode.parentNode.style.display = fl == null ? "none" : ""; $("#dFuel").style.opacity = fl == null ? .38 : 1; $("#dFuelT").textContent = fl == null ? "нет данных" : ""; if (fl != null) dash.rot("ndF", dash.F, fl / 100);
+    ["eng", "bat", "cvt", "temp"].forEach(function (k) { var l = LAMPS.filter(function (q) { return q.k === k; })[0]; $("#dl-" + k).setAttribute("class", "dl" + (st[k] ? " on " + l.c : "")); });
+    var od = null; try { od = curOdo(); } catch (e) {}
+    $("#odA").textContent = od == null ? "ввести" : Math.round(od) + ""; $("#odB").textContent = od == null ? "пробег" : (trip && !trip.demo ? trip.dist : 0).toFixed(1) + " км";
+  }
   function dashCfg() {
     var M = null; try { M = schemeFor(); } catch (e) {}
     var d = (M && M.dash) || {}, us = +lsGet("obdSpdMax", 0), ur = lsGet("obdRpmScale", "");
     var spd = us || d.spd || 200, rpm = (ur ? ur.split("/").map(Number) : null) || d.rpm || [7000, 6000];
-    return { spd: spd, rpm: rpm };
+    return { spd: spd, rpm: rpm, style: lsGet("obdDash", "") || d.style || "simple" };
   }
   function buildGauges() {
-    var c = dashCfg(), key = c.spd + "|" + c.rpm.join("/");
+    var c = dashCfg(), key = c.style + "|" + c.spd + "|" + c.rpm.join("/");
     if (key === gaugeKey) return; gaugeKey = key;
+    var tri = c.style === "tri"; $("#gDash").hidden = !tri; document.querySelector(".cluster").classList.toggle("tri", tri);
+    if (tri) { makeDash($("#gDash"), c); setSpeed(null); setRpm(null); dashInfo(car.lastS || null, null, {}); return; }
+    dash = null;
     setSpeed = makeGauge($("#gSpeed"), { max: c.spd, labels: spdLabels(c.spd), unit: "км/ч", name: "СКОРОСТЬ" });
     var rl = []; for (var v = 0; v <= c.rpm[0]; v += 1000) rl.push(v);
     setRpm = makeGauge($("#gRpm"), { max: c.rpm[0], red: c.rpm[1], labels: rl, tickFmt: function (v) { return v / 1000; }, unit: "об/мин", name: "ОБОРОТЫ" });
@@ -723,6 +795,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var ge = $("#lamp-cvt"); if (ge) { ge.style.display = (gbShow() || (car.cvtN || 0) > 0) ? "" : "none"; ge.querySelector("span").textContent = gbType() === "cvt" ? "Вариатор" : "Коробка"; }
     var ce = $("#lamp-cam");
     if (ce) { ce.style.display = opts.cams ? "" : "none"; ce.querySelector("span").textContent = cn ? Math.round(cn.d) + " м" + (cn.c.lim ? " · " + cn.c.lim : "") : "Камера"; }
+    dashInfo(s, cn, st);
     LAMPS.forEach(function (l) { var e = $("#lamp-" + l.k); if (e) e.className = "lamp" + (st[l.k] ? " on " + (l.k === "cam" && cn && cn.c.lim && spd > cn.c.lim + 3 ? "red" : l.c) : ""); });
   }
   function onSample(s) {
@@ -743,7 +816,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 
   /* ---------- Status ---------- */
   var statusEl = $("#status");
-  function setStatus(kind, text) { var was = statusEl.className; statusEl.className = "pill " + kind; $("#statusText").textContent = text;
+  function setStatus(kind, text) { var was = statusEl.className;
+    if (/live/.test(was) && kind !== "live") { car.lastS = null; try { setSpeed(null); setRpm(null); } catch (e) {} } statusEl.className = "pill " + kind; $("#statusText").textContent = text;
     var busy = kind === "live" || /Подключаюсь|Переподключ|Быстрое|Ищу|Поиск/.test(text); var bb = $("#btnBle"); if (bb) { bb.disabled = busy; bb.title = busy ? "Адаптер уже подключён" : ""; } if (was !== statusEl.className) { try { renderCar(); } catch (e) {} } }
   /* сообщение: обычно под кнопками вверху; если это место не видно (страница прокручена или открыто меню), всплывает внизу экрана */
   var noticeT = 0;
@@ -2111,7 +2185,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   }
   var MODELS = [
     { id: "altima", name: "Nissan Altima 2.5 (QR25DE) 2007–2012", vin: /^1N4A[LB]/, LOC: LOC, CODE: CODE_LOC, build: buildAltima,
-      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss", dash: { spd: 260, rpm: [8000, 7000] }, gb: "cvt" },
+      anchors: ALT_ANCHORS, ctx: ALT_CTX, hotOff: { steer: [0.24, 0], pspress: [0.45, 0.25] }, sigKey: "vss", dash: { spd: 260, rpm: [8000, 6200], style: "tri" }, gb: "cvt" },
     { id: "b15d2", gb: "mt", name: "Chevrolet Cobalt / Gentra / Nexia R3 1.5 (B15D2)", vin: null, build: buildB15,
       LOC: {
         crank: { n: "Датчик коленвала", w: "Спереди двигателя (со стороны радиатора), внизу у коробки: прямо под масляным фильтром. Подлезать удобнее снизу.", c: "Разъём и провод: при замене масла их часто заливает. Чистоту датчика, болт крепления, сигнальный венец.", v: [-0.4, 0.15, 6.5] },
@@ -3027,6 +3101,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   $("#optTg").addEventListener("change", function () { tg.on = this.checked; lsSet("obdTg", tg); });
   $("#priceIn").value = price() || "";
   $("#spdSel").value = String(lsGet("obdSpdMax", 0) || 0); $("#rpmSel").value = lsGet("obdRpmScale", "");
+  $("#dashSel").value = lsGet("obdDash", "");
+  $("#dashSel").addEventListener("change", function () { lsSet("obdDash", this.value); buildGauges(); updateLamps(car.lastS || null); });
   $("#spdSel").addEventListener("change", function () { lsSet("obdSpdMax", +this.value || 0); buildGauges(); });
   $("#rpmSel").addEventListener("change", function () { lsSet("obdRpmScale", this.value); buildGauges(); });
   $("#priceIn").addEventListener("change", function () { lsSet("obdPrice", +this.value || 0); renderTrip(); renderHistory(); });
