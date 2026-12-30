@@ -396,7 +396,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.72<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.73<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1028,6 +1028,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         showNotice(null);
         $("#pids").textContent = "Nissan (служебный режим): скорость, обороты, педаль газа, температура, напряжение, расход воздуха, воздух на впуске";
         await afterConnect(L);
+        if (my === session) await readOdoCan(L);
         var sN = {}, nN = 0, failN = 0;
         while (my === session) {
           while (research.busy && my === session) await new Promise(function (r) { setTimeout(r, 300); });
@@ -1311,6 +1312,25 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     ] };
   }
   function logCodes(codes) { var log = lsGet("obdDtcLog", []); log.unshift({ t: Date.now(), codes: codes }); lsSet("obdDtcLog", log.slice(0, 30)); renderHistory(); }
+  /* одометр Nissan: сообщение 5C5 на шине CAN, байты 2–4 = км (сверено по журналам и фото панели) */
+  async function readOdoCan(L) {
+    if (!L.monitor) return;
+    var v = null;
+    try {
+      for (var c of ["ATH1", "ATCAF0", "ATCRA5C5"]) await L.send(c, 2000);
+      for (var k = 0; k < 2 && v == null; k++) {
+        var m = String(await L.monitor(k ? 2500 : 1500) || "").replace(/ /g, "").match(/(?:^|[\r\n])5C5[0-9A-F]{2}([0-9A-F]{6})[0-9A-F]{8}/);
+        if (m) v = parseInt(m[1], 16);
+      }
+    } catch (e) { slogAdd("одометр: " + (e.message || e)); }
+    try { for (var d of ["ATH0", "ATCAF1"]) await L.send(d, 2000); await restoreHdr(L); await L.send("10C0", 2000); } catch (e) {}
+    if (v == null || v < 1 || v > 999999) { slogAdd("одометр: сообщение 5C5 не поймано"); return; }
+    var o = lsGet("obdOdo", null), cur = curOdo();
+    slogAdd("одометр из машины: " + v + " км" + (cur != null ? " (в приложении было " + Math.round(cur) + ")" : ""));
+    if (o && !o.car && Math.abs(cur - v) > 3000) { slogAdd("одометр: расходится с введённым вручную, оставляю введённый"); return; }
+    lsSet("obdOdo", { base: v - (trip && !trip.demo ? trip.dist : 0), kmAt: lsGet("obdKm", 0), car: true });
+    try { renderSvc(); checkSvcDue(); } catch (e) {}
+  }
   async function afterConnect(L) {
     var vin = null;
     if (NIS) { try { var vb = isoBytes(String(await L.send("2181", 3000)), "6181"); if (vb) { vin = vb.slice(0, 17).map(function (x) { return String.fromCharCode(x); }).join(""); if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) vin = null; } } catch (e) {} }
@@ -1461,10 +1481,10 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
           function stop() {
             if (done) return; done = true;
             self.tap = null; self.buf = "";
-            self.wait = function () { res(acc); };
+            var mine = function () { res(acc); }; self.wait = mine; /* проверяем именно своё ожидание, чтобы не вмешаться в следующую команду */
             self.writeRaw("\r").catch(function () {});
-            setTimeout(function () { if (self.wait) self.writeRaw("\r").catch(function () {}); }, 800);
-            setTimeout(function () { if (self.wait) { self.wait = null; res(acc); } }, 2000);
+            setTimeout(function () { if (self.wait === mine) self.writeRaw("\r").catch(function () {}); }, 800);
+            setTimeout(function () { if (self.wait === mine) { self.wait = null; res(acc); } }, 2000);
           }
           self.stopMonitor = stop;
           self.writeRaw("ATMA\r").catch(function () { stop(); });
@@ -2975,7 +2995,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var odo = curOdo(), byd = carType() === "byd", y = lsGet("obdByd", {});
     $("#carType").value = byd ? "byd" : "gas"; $("#bydBox").hidden = !byd; $("#refCard").hidden = !byd;
     if (byd) { $("#evIn").placeholder = y.ev != null ? fmtKm(y.ev) : "км"; $("#hevIn").placeholder = y.hev != null ? fmtKm(y.hev) : "км"; $("#buyIn").value = y.buy ? new Date(y.buy).toISOString().slice(0, 10) : ""; }
-    $("#odoInfo").textContent = (odo != null ? "ODO по расчёту: " + fmtKm(odo) + ". Растёт сам по записанным поездкам; если разойдётся с одометром, введите заново." : "Введите показание одометра, дальше приложение будет само прибавлять пройденные километры.") +
+    $("#odoInfo").textContent = (odo != null ? (lsGet("obdOdo", {}).car ? "ODO из машины: " : "ODO по расчёту: ") + fmtKm(odo) + ". Растёт сам по записанным поездкам; если разойдётся с одометром, введите заново." : "Введите показание одометра, дальше приложение будет само прибавлять пройденные километры.") +
       (byd ? " Пробеги EV и HEV машина по OBD не отдаёт: обновляйте их с приборной панели" + (y.hevAt ? " (последний раз " + fmtD(y.hevAt) + ")" : "") + "." : "");
     $("#svcList").innerHTML = svcState().map(function (x) {
       var ph = x.it.k === "oil" && byd ? "менял на HEV, км" : "менял на, км";
