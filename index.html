@@ -396,7 +396,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.75<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.76<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -818,7 +818,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   var statusEl = $("#status");
   function setStatus(kind, text) { var was = statusEl.className;
     if (/live/.test(was) && kind !== "live") { car.lastS = null; try { setSpeed(null); setRpm(null); } catch (e) {} } statusEl.className = "pill " + kind; $("#statusText").textContent = text;
-    var busy = kind === "live" || /Подключаюсь|Переподключ|Быстрое|Ищу|Поиск/.test(text); var bb = $("#btnBle"); if (bb) { bb.disabled = busy; bb.title = busy ? "Адаптер уже подключён" : ""; } if (was !== statusEl.className) { try { renderCar(); } catch (e) {} } }
+    var busy = kind === "live" || /Подключаюсь|Переподключ|Быстрое|Ищу|Поиск|Зажигание/.test(text); var bb = $("#btnBle"); if (bb) { bb.disabled = busy; bb.title = busy ? "Адаптер уже подключён" : ""; } if (was !== statusEl.className) { try { renderCar(); } catch (e) {} } }
   /* сообщение: обычно под кнопками вверху; если это место не видно (страница прокручена или открыто меню), всплывает внизу экрана */
   var noticeT = 0;
   function showNotice(html) {
@@ -1034,7 +1034,11 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
           while (research.busy && my === session) await new Promise(function (r) { setTimeout(r, 300); });
           for (var q = 0; q < NIS_DID.length && my === session; q++) {
             if (q > 2 && nN % 4 !== 0) break;
-            try { var bq = await nisRead(L, NIS_DID[q].d); if (bq) { sN[NIS_DID[q].k] = NIS_DID[q].f(bq); failN = 0; } else if (++failN > 8) throw new Error("блок двигателя перестал отвечать"); } catch (e) { if (++failN > 8) throw e; }
+            try { var bq = await nisRead(L, NIS_DID[q].d); if (bq) { sN[NIS_DID[q].k] = NIS_DID[q].f(bq); failN = 0; } else if (++failN > 5) break; } catch (e) { if (++failN > 8) throw e; }
+          }
+          if (failN > 5 && my === session) { /* адаптер отвечает «нет данных»: блоки обесточены, зажигание выключено */
+            if (!(await nisIgnWait(L, my))) return;
+            sN = {}; nN = 0; failN = 0; continue;
           }
           nN++;
           if (sN.volt != null) batTrack(sN.volt);
@@ -1166,6 +1170,26 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     } finally { slogOff = false; }
     var g = gpsSpeed();
     slogAdd("ПОЕЗДКА GPS=" + (g == null ? "нет" : g.toFixed(1)) + " об=" + Math.round(s.rpm || 0) + " | " + parts.join(" "));
+  }
+  /* зажигание выключено: держим связь с адаптером и ждём, пока блок двигателя снова ответит */
+  async function nisIgnWait(L, my) {
+    var live = $("#statusText").textContent, t0 = Date.now();
+    slogAdd("зажигание выключено, жду включения");
+    endTrip(); prev = null; car.engOn = false; car.volts = [];
+    setStatus("", "Зажигание выключено"); renderTiles({});
+    slogOff = true;
+    try {
+      while (my === session) {
+        await new Promise(function (r) { setTimeout(r, Date.now() - t0 < 120000 ? 3000 : 10000); });
+        if (my !== session) return false;
+        if (research.busy) continue;
+        if (clean(String(await L.send("10C0", 2500))).indexOf("50C0") >= 0 && await nisRead(L, "1201")) break;
+      }
+    } finally { slogOff = false; }
+    if (my !== session) return false;
+    slogAdd("зажигание включено"); setStatus("live", live); showNotice(null);
+    car.lastMil = 0; car.lastCvt = Date.now(); await readOdoCan(L);
+    return true;
   }
   async function nisRead(L, did) {
     var c = clean(String(await L.send("22" + did, 2000)));
