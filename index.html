@@ -85,7 +85,7 @@ button:disabled { opacity: .45; cursor: default; }
 #gDash { grid-column: 1 / -1; } #gDash[hidden] { display: none; }
 #gDash svg.dash { display: block; width: 100%; max-height: 60vh; font-family: "Segoe UI", Roboto, system-ui, sans-serif; }
 .nd { transition: transform .3s linear; }
-.dl { color: #20232c; } .dl.on.amber { color: #ffb400; } .dl.on.red { color: #ff3b30; } #dl-high { color: transparent; } #dl-left, #dl-right { color: transparent; } #dl-left.on, #dl-right.on { color: #31d17c; animation: turnBl .7s steps(1) infinite; } @keyframes turnBl { 50% { opacity: .15; } } .dl.on.green { color: #31d17c; } #dl-high.on { color: #3d8bff; } .dl:has(+ #dl-high.on) { color: transparent; }
+.dl { color: #14151c; } #dl-fuel, #dl-temp { color: #cfd5e2; } .dl.on.amber { color: #ffb400; } .dl.on.red { color: #ff3b30; } #dl-left, #dl-right { color: transparent; } #dl-left.on, #dl-right.on { color: #31d17c; animation: turnBl .7s steps(1) infinite; } @keyframes turnBl { 50% { opacity: .15; } } .dl.on.green { color: #31d17c; } .dl.on.blue { color: #2f7bff; } .dl.on { filter: drop-shadow(0 0 7px currentColor); }
 @media (prefers-reduced-motion: reduce) { .nd { transition: none; } }
 .gauge svg { width: 100%; height: auto; display: block; }
 .g-track { fill: none; stroke: #232b33; stroke-width: 11; }
@@ -396,7 +396,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.81<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.82<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -444,7 +444,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var out = []; for (var v = 0; v <= max; v += st) out.push(v); return out;
   }
   /* ---------- Панель из трёх шкал с подсветкой (углы и цифры сняты с фото панели) ---------- */
-  var dash = null, DL = ["eng", "bat", "cvt", "temp", "belt", "light", "high", "door", "brake", "fog", "fuel", "left", "right"];
+  var dash = null, DL = ["eng", "bat", "cvt", "temp", "belt", "light", "high", "brake", "fog", "fuel", "left", "right", "warn"];
   /* экран под спидометром: как в машине (средний расход и средняя скорость) или мгновенные значения */
   var avg = lsGet("obdAvg", null) || { l: 0, km: 0, s: 0 }, avgT = 0, avgSave = 0;
   function avgTrack(s, now) {
@@ -459,7 +459,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     g.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     g.addEventListener("pointerdown", function () { held = false; off(); tm = setTimeout(function () { held = true; avg = { l: 0, km: 0, s: 0 }; lsSet("obdAvg", avg); dashLcd(); showNotice("Средние значения сброшены. Чтобы они шли вровень с машиной, сбросьте их сейчас и на её экране."); }, 1200); });
     ["pointerup", "pointerleave", "pointercancel"].forEach(function (n) { g.addEventListener(n, off); });
-    g.addEventListener("click", function () { if (held) { held = false; return; } lsSet("obdLcd", lsGet("obdLcd", "avg") === "avg" ? "now" : "avg"); dashLcd(); });
+    g.addEventListener("click", function () { if (held) { held = false; return; } if (dash && dash.door) { dash.doorOff = dash.door; dashLcd(); return; } lsSet("obdLcd", lsGet("obdLcd", "avg") === "avg" ? "now" : "avg"); dashLcd(); });
   }
   function makeDash(host, c) {
     var D = Math.PI / 180, T = { x: 275, y: 370, a: 146.5, w: 182 }, S = { x: 800, y: 357, a: 167.5, w: 204 }, F = { x: 1258, y: 400, a: 146, w: 74 }, H = { x: 1380, y: 400, a: 40, w: -78 };
@@ -470,7 +470,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     function face(g, r) { return '<circle cx="' + g.x + '" cy="' + g.y + '" r="' + r + '" fill="url(#dFace)"/>'; }
     function ring(g, a0, a1, r) { return '<path d="' + arc(g, a0, a1, r) + '" stroke="#ff4a1c" stroke-width="9"/><path d="' + arc(g, a0, a1, r) + '" stroke="#ffb27a" stroke-width="2.5"/>'; }
     function needle(id, g, len, w, hub) { return '<g><circle cx="' + g.x + '" cy="' + g.y + '" r="' + hub + '" fill="#08080c" stroke="#5a1410" stroke-width="3"/><g transform="translate(' + g.x + " " + g.y + ')"><g class="nd" id="' + id + '" style="transform:rotate(' + g.a + 'deg)"><path d="M0 -' + w + "L" + len + " -3L" + len + " 3L0 " + w + 'Z" fill="#ff7a1a" stroke="#ff3d12" stroke-width="3" stroke-linejoin="round"/><path d="M8 0H' + (len - 10) + '" stroke="#ffd08a" stroke-width="4" stroke-linecap="round"/></g></g></g>'; }
-    function icon(k, x, y, z) { return '<g class="dl" id="dl-' + k + '">' + LAMP_ICONS[k].replace("<svg ", '<svg x="' + x + '" y="' + y + '" width="' + z + '" height="' + z + '" ') + "</g>"; }
+    function icon(k, x, y, z) { return '<g class="dl" id="dl-' + k + '"><rect x="' + x + '" y="' + y + '" width="' + z + '" height="' + z + '" fill="transparent"/>' + LAMP_ICONS[k].replace("<svg ", '<svg x="' + x + '" y="' + y + '" width="' + z + '" height="' + z + '" ') + "</g>"; }
     var W = "#f4f7ff", R = "#ff4433", t = "", v, a;
     /* тахометр */
     var rm = c.rpm[0], red = c.rpm[1], rp = "", sp = "";
@@ -485,11 +485,11 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     host.innerHTML = '<svg class="dash" viewBox="0 0 1616 660" role="img" aria-label="Приборная панель"><defs><radialGradient id="dFace"><stop offset="0" stop-color="#1c0709"/><stop offset=".45" stop-color="#0b0a12"/><stop offset=".85" stop-color="#0d0d18"/><stop offset="1" stop-color="#3a0d0c"/></radialGradient><linearGradient id="dHood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aab0c4"/><stop offset="1" stop-color="#3a3d4c"/></linearGradient></defs>' +
       '<g fill="none" stroke="url(#dHood)" stroke-width="16"><path d="' + arc(T, 200, 318, 256) + '"/><path d="' + arc({ x: 1335, y: 392 }, 222, 340, 256) + '"/><path d="' + arc(S, 208, 332, 312) + '" stroke-width="20"/></g>' +
       '<g fill="none">' + face(T, 240) + ring(T, 0, 359.9, 240) + face({ x: 1335, y: 392 }, 240) + ring({ x: 1335, y: 392 }, 180, 405, 240) + face(S, 291) + ring(S, 135, 405, 291) + '</g>' +
-      '<g fill="' + W + '">' + rp + '<text x="283" y="262" font-size="21" text-anchor="middle">x1000 об/мин</text>' + sp + '<text x="800" y="238" font-size="28" text-anchor="middle">км/ч</text>' +
-      '<g id="dFuel">' + fu + tx({ x: 1208, y: 330 }, 0, 0, 38, "F") + tx({ x: 1208, y: 478 }, 0, 0, 38, "E") + '<text id="dFuelT" x="1222" y="403" font-size="24" text-anchor="middle" dominant-baseline="central">топливо</text></g>' + te + tx({ x: 1424, y: 330 }, 0, 0, 38, "H") + tx({ x: 1424, y: 478 }, 0, 0, 38, "C") + '</g>' +
-      icon("eng", 372, 344, 64) + icon("bat", 372, 424, 56) + icon("cvt", 300, 470, 58) + icon("temp", 1500, 374, 52) + icon("belt", 200, 276, 44) + icon("light", 308, 276, 44) + icon("high", 308, 276, 44) + icon("brake", 1222, 222, 52) + icon("door", 1309, 196, 52) + icon("fog", 1396, 222, 52) + icon("fuel", 1309, 268, 46) + icon("left", 690, 268, 42) + icon("right", 868, 268, 42) + '<text id="dCool" x="1526" y="446" font-size="30" font-weight="600" text-anchor="middle" fill="' + W + '"></text>' +
+      '<g fill="' + W + '">' + rp + '<text x="283" y="250" font-size="18" text-anchor="middle">x1000 об/мин</text>' + sp + '<text x="800" y="238" font-size="28" text-anchor="middle">км/ч</text>' +
+      '<g id="dFuel">' + fu + tx({ x: 1208, y: 330 }, 0, 0, 38, "F") + tx({ x: 1208, y: 478 }, 0, 0, 38, "E") + '<text id="dFuelT" x="1256" y="402" font-size="24" text-anchor="middle" dominant-baseline="central">топливо</text></g>' + te + tx({ x: 1424, y: 330 }, 0, 0, 38, "H") + tx({ x: 1424, y: 478 }, 0, 0, 38, "C") + '</g>' +
+      icon("belt", 236, 262, 42) + icon("light", 330, 262, 44) + icon("eng", 347, 344, 58) + icon("warn", 417, 382, 40) + icon("cvt", 418, 430, 44) + icon("fog", 239, 440, 42) + icon("brake", 292, 486, 50) + icon("bat", 184, 405, 38) + icon("left", 471, 157, 46) + icon("right", 1071, 159, 46) + icon("high", 1209, 196, 52) + icon("fuel", 1161, 380, 38) + icon("temp", 1417, 367, 42) + '<text id="dCool" x="1496" y="392" font-size="30" font-weight="600" text-anchor="middle" fill="' + W + '"></text>' +
       needle("ndR", T, 205, 9, 62) + needle("ndS", S, 252, 10, 60) + needle("ndF", F, 104, 7, 40) + needle("ndT", H, 104, 7, 40) +
-      '<g id="dLcd"><rect x="630" y="438" width="340" height="150" rx="8" fill="#ff9d0a" stroke="#5a2003" stroke-width="6"/><g fill="#2a0d00" font-weight="700"><text id="lcA" x="722" y="514" font-size="112" text-anchor="middle" dominant-baseline="central"></text><text id="lcB" x="884" y="492" font-size="60" text-anchor="middle" dominant-baseline="central"></text><text id="lcC" x="884" y="548" font-size="34" text-anchor="middle" dominant-baseline="central"></text></g><g id="lcAvg" fill="#2a0d00" font-weight="700" dominant-baseline="central"><text x="652" y="483" font-size="32">л/100 км</text><text x="652" y="545" font-size="32">км/ч</text><text id="lcL" x="948" y="483" font-size="58" text-anchor="end"></text><text id="lcK" x="948" y="545" font-size="58" text-anchor="end"></text></g></g>' +
+      '<g id="dLcd"><rect x="630" y="438" width="340" height="150" rx="8" fill="#ff9d0a" stroke="#5a2003" stroke-width="6"/><g fill="#2a0d00" font-weight="700"><text id="lcA" x="722" y="514" font-size="112" text-anchor="middle" dominant-baseline="central"></text><text id="lcB" x="884" y="492" font-size="60" text-anchor="middle" dominant-baseline="central"></text><text id="lcC" x="884" y="548" font-size="34" text-anchor="middle" dominant-baseline="central"></text></g><g id="lcDoor" style="display:none" fill="#2a0d00" font-weight="700"><text x="643" y="470" font-size="19">ВНИМАНИЕ</text><rect x="643" y="546" width="86" height="28" fill="#2a0d00"/><text x="686" y="567" font-size="19" text-anchor="middle" fill="#ffd21a">ВЫХОД</text><g fill="none" stroke="#2a0d00" stroke-width="5" stroke-linecap="round"><rect x="773" y="451" width="50" height="122" rx="19"/><path d="M781 489q17-9 34 0M781 541q17 8 34 0" stroke-width="7"/><path id="ld8" d="M772 492L745 512"/><path id="ld16" d="M824 492L851 512"/><path id="ld32" d="M772 522L745 542"/><path id="ld64" d="M824 522L851 542"/><path id="ld1" d="M780 581h36" stroke-width="8"/></g><text id="ldA" x="960" y="482" font-size="23" text-anchor="end"></text><text id="ldB" x="960" y="565" font-size="23" text-anchor="end"></text></g><g id="lcAvg" fill="#2a0d00" font-weight="700" dominant-baseline="central"><text x="652" y="483" font-size="32">л/100 км</text><text x="652" y="545" font-size="32">км/ч</text><text id="lcL" x="948" y="483" font-size="58" text-anchor="end"></text><text id="lcK" x="948" y="545" font-size="58" text-anchor="end"></text></g></g>' +
       '<g id="dOdo" style="cursor:pointer"><rect x="1172" y="528" width="276" height="88" rx="6" fill="#2a0c02" stroke="#5a2003" stroke-width="3"/><rect id="dGearB" x="1184" y="538" width="62" height="68" rx="6" fill="none" stroke="#ffa31a" stroke-width="4" style="display:none"/><text id="dGear" x="1215" y="574" font-size="60" font-weight="700" fill="#ffa31a" text-anchor="middle" dominant-baseline="central"></text><g fill="#ffa31a" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="700" text-anchor="end"><text id="odA" x="1428" y="566" font-size="40"></text><text id="odB" x="1428" y="604" font-size="30"></text></g></g></svg>';
     function rot(id, g, f) { $("#" + id).style.transform = "rotate(" + (g.a + g.w * Math.max(0, Math.min(1.01, f))).toFixed(2) + "deg)"; }
     dash = { rot: rot, F: F, H: H, cool: c.cool };
@@ -500,11 +500,13 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     DL.forEach(function (k) { $("#dl-" + k).addEventListener("click", function () { var l = LAMPS.filter(function (q) { return q.k === k; })[0]; showNotice("<b>" + l.n + "</b> — " + (/ on /.test(this.className.baseVal + " ") ? "горит: " : "загорится, если ") + l.tip + "."); }); });
   }
   function dashLcd() {
-    if (!dash) return; var cn = dash.cam, s = dash.s || {}, av = !cn && lsGet("obdLcd", "avg") === "avg";
-    $("#lcAvg").style.display = av ? "" : "none"; ["#lcA", "#lcB", "#lcC"].forEach(function (q) { $(q).style.display = av ? "none" : ""; });
+    if (!dash) return; var cn = dash.cam, s = dash.s || {}, dm = (s.doors || 0) | (s.trunk ? 1 : 0), dr = !cn && dm && dash.doorOff !== dm, av = !cn && !dr && lsGet("obdLcd", "avg") === "avg";
+    if (!dm) dash.doorOff = 0; dash.door = dr ? dm : 0; $("#lcDoor").style.display = dr ? "" : "none";
+    $("#lcAvg").style.display = av ? "" : "none"; ["#lcA", "#lcB", "#lcC"].forEach(function (q) { $(q).style.display = av || dr ? "none" : ""; });
     if (av) { $("#lcL").textContent = avg.km < .3 ? "--.-" : Math.min(99.9, avg.l / avg.km * 100).toFixed(1); $("#lcK").textContent = avg.s < 30 ? "--.-" : (avg.km / avg.s * 3600).toFixed(1); }
     if (cn) { $("#lcA").textContent = cn.c.lim || "!"; $("#lcB").textContent = Math.round(cn.d) + " м"; $("#lcC").textContent = "камера"; $("#dLcd rect").setAttribute("fill", cn.c.lim && (dash.spd || 0) > cn.c.lim + 3 ? "#ff4a2a" : "#ffd21a"); return; }
-    $("#dLcd rect").setAttribute("fill", "#ff9d0a");
+    $("#dLcd rect").setAttribute("fill", dr ? "#ffe61a" : "#ff9d0a");
+    if (dr) { [8, 16, 32, 64, 1].forEach(function (b) { $("#ld" + b).style.display = dm & b ? "" : "none"; }); var many = (dm & 0x78 & ((dm & 0x78) - 1)) > 0; $("#ldA").textContent = dm === 1 ? "БАГАЖНИК" : many ? "ДВЕРИ" : "ДВЕРЬ"; $("#ldB").textContent = dm === 1 ? "ОТКРЫТ" : many ? "ОТКРЫТЫ" : "ОТКРЫТА"; }
     $("#lcA").textContent = dash.spd == null ? "—" : Math.round(dash.spd);
     var lph = s.maf != null ? s.maf * 3600 / (14.7 * 745) : null, mv = (dash.spd || 0) >= 5;
     $("#lcB").textContent = lph == null ? "—" : mv ? Math.min(99.9, lph / dash.spd * 100).toFixed(1) : lph.toFixed(1);
@@ -722,7 +724,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   /* ---------- Sample sink ---------- */
   /* ---------- Табло: значки как на приборной панели ---------- */
   var LAMP_ICONS = {
-    brake: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"><circle cx="12" cy="12" r="6.300"/><path d="M4.800 5.500a9.800 9.800 0 0 0 0 13M19.200 5.500a9.800 9.800 0 0 1 0 13M10.400 15.500v-7h2.200a2.100 2.100 0 0 1 0 4.300h-2.200"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M12 2.500L23 21.500H1z M10.900 9l.4 6.500h1.400l.4-6.500z M11 17h2v2.200h-2z"/></svg>',
+    brake: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"><circle cx="12" cy="12" r="6.300"/><path d="M4.800 5.500a9.800 9.800 0 0 0 0 13M19.200 5.500a9.800 9.800 0 0 1 0 13M12 8.300v4.700M12 15.700v.1"/></svg>',
     fog: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"><path d="M12.500 5.500c5.500 0 9 2.500 9 6.500s-3.500 6.500-9 6.500c1.200-4 1.200-9 0-13z M9.500 7L2.500 9M9.900 11l-7.400 2M9.700 15l-7.200 2M6 5.500c1.500 2-1.500 3.500 0 5.500s-1.500 3.500 0 5.500.500 2 .500 2"/></svg>',
     fuel: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 3.500h9.500v17H4z M6 5.500v5h5.500v-5z" fill-rule="evenodd"/><path d="M13.500 12.500h1.800c.8 0 1.200.5 1.200 1.300v3.400c0 2.300 3.600 2.300 3.600 0V9.200L17 6" fill="none" stroke="currentColor" stroke-width="1.600"/></svg>',
     left: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 12l9-8v4.500h11v7H11V20z"/></svg>',
@@ -750,6 +753,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     { k: "brake", n: "Ручник", c: "red", tip: "ручник поднят", bus: 1 },
     { k: "fog", n: "Туманки", c: "green", tip: "включены противотуманные фары", bus: 1 },
     { k: "fuel", n: "Топливо", c: "amber", tip: "мало топлива", bus: 1 },
+    { k: "warn", n: "Внимание", c: "amber", tip: "открыта дверь или багажник либо мало топлива", bus: 1, dash: 1 },
     { k: "left", n: "Влево", c: "green", tip: "включён левый поворотник", bus: 1, dash: 1 },
     { k: "right", n: "Вправо", c: "green", tip: "включён правый поворотник", bus: 1, dash: 1 },
     { k: "cam", n: "Камера", c: "blue", tip: "камера впереди по ходу" }
@@ -830,7 +834,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (s) car.lastS = s;
     var cn = cam.near && cam.near.d <= 700 ? cam.near : null, spd = (s && s.speed != null) ? s.speed : gps.v;
     st.cam = !!cn;
-    st.belt = !!(s && s.belt); st.high = !!(s && s.high); st.light = !!(s && s.light) && !st.high; st.door = !!(s && s.door);
+    st.belt = !!(s && s.belt); st.high = !!(s && s.high); st.light = !!(s && s.light); st.warn = !!(s && (s.door || s.lowFuel)); st.door = !!(s && s.door);
     st.brake = !!(s && s.brake); st.fog = !!(s && s.fog); st.fuel = !!(s && s.lowFuel); st.left = !!(s && s.left); st.right = !!(s && s.right);
     if (NIS && s && s.rpm === 0) st.bat = true; /* мотор не работает: зарядки нет, как и на панели машины */
     var dl = $("#lamp-door span"); if (dl) dl.textContent = !s || !s.door ? "Двери" : s.doors & 8 ? "Водителя" : s.doors & 16 ? "Пассажира" : s.doors & 32 ? "Задн. лев." : s.doors & 64 ? "Задн. прав." : "Багажник";
