@@ -398,7 +398,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.87<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.88<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -488,7 +488,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       '<g fill="none" stroke="url(#dHood)" stroke-width="16"><path d="' + arc(T, 200, 318, 256) + '"/><path d="' + arc({ x: 1335, y: 392 }, 222, 340, 256) + '"/><path d="' + arc(S, 208, 332, 312) + '" stroke-width="20"/></g>' +
       '<g fill="none">' + face(T, 240) + ring(T, 0, 359.9, 240) + face({ x: 1335, y: 392 }, 240) + ring({ x: 1335, y: 392 }, 180, 405, 240) + face(S, 291) + ring(S, 135, 405, 291) + '</g>' +
       '<g fill="' + W + '">' + rp + '<text x="283" y="250" font-size="18" text-anchor="middle">x1000 об/мин</text>' + sp + '<text x="800" y="238" font-size="28" text-anchor="middle">км/ч</text>' +
-      '<g id="dFuel">' + fu + tx({ x: 1208, y: 330 }, 0, 0, 38, "F") + tx({ x: 1208, y: 478 }, 0, 0, 38, "E") + '<text id="dFuelT" x="1256" y="402" font-size="24" text-anchor="middle" dominant-baseline="central">топливо</text></g>' + te + tx({ x: 1424, y: 330 }, 0, 0, 38, "H") + tx({ x: 1424, y: 478 }, 0, 0, 38, "C") + '</g>' +
+      '<g id="dFuel">' + fu + tx({ x: 1208, y: 330 }, 0, 0, 38, "F") + tx({ x: 1208, y: 478 }, 0, 0, 38, "E") + '<text id="dRange" x="1316" y="508" font-size="25" font-weight="600" text-anchor="middle" dominant-baseline="central"></text><text id="dFuelT" x="1256" y="402" font-size="24" text-anchor="middle" dominant-baseline="central">топливо</text></g>' + te + tx({ x: 1424, y: 330 }, 0, 0, 38, "H") + tx({ x: 1424, y: 478 }, 0, 0, 38, "C") + '</g>' +
       icon("belt", 236, 262, 42) + icon("light", 330, 262, 44) + icon("eng", 350, 348, 56) + icon("warn", 422, 391, 40) + (c.cool ? '<g class="dl" id="dl-cvt"><rect x="1278" y="262" width="76" height="44" fill="transparent"/><text x="1316" y="286" font-size="34" font-weight="800" fill="currentColor" text-anchor="middle" dominant-baseline="central">CVT</text></g><g transform="translate(448 462)" fill="none" stroke="#e8ecf6" stroke-width="3" stroke-linecap="round"><path d="M-13 9a16 16 0 1 1 26 0M0 0L7-8"/><path d="M-10 15v5M-3.500 15v5M3.500 15v5M10 15v5" stroke-width="2.500"/></g>' : icon("cvt", 427, 437, 42)) + icon("fog", 239, 440, 42) + icon("brake", 293, 489, 50) + icon("bat", 422, 347, 42) + icon("oil", 355, 420, 46) + icon("left", 471, 157, 46) + icon("right", 1071, 159, 46) + icon("high", 1209, 196, 52) + icon("fuel", 1161, 380, 38) + icon("temp", 1417, 367, 42) + '<text id="dCool" x="1496" y="392" font-size="30" font-weight="600" text-anchor="middle" fill="' + W + '"></text>' +
       needle("ndR", T, 205, 9, 62) + needle("ndS", S, 252, 10, 60) + needle("ndF", F, 104, 7, 40) + needle("ndT", H, 104, 7, 40) +
       '<g id="dLcd"><rect x="630" y="438" width="340" height="150" rx="8" fill="#ff9d0a" stroke="#5a2003" stroke-width="6"/><g fill="#2a0d00" font-weight="700"><text id="lcA" x="722" y="514" font-size="112" text-anchor="middle" dominant-baseline="central"></text><text id="lcB" x="884" y="492" font-size="60" text-anchor="middle" dominant-baseline="central"></text><text id="lcC" x="884" y="548" font-size="34" text-anchor="middle" dominant-baseline="central"></text></g><g id="lcDoor" style="display:none" fill="#2a0d00" font-weight="700"><text x="643" y="470" font-size="19">ВНИМАНИЕ</text><rect x="643" y="546" width="86" height="28" fill="#2a0d00"/><text x="686" y="567" font-size="19" text-anchor="middle" fill="#ffd21a">ВЫХОД</text><g fill="none" stroke="#2a0d00" stroke-width="5" stroke-linecap="round"><rect x="773" y="451" width="50" height="122" rx="19"/><path d="M781 489q17-9 34 0M781 541q17 8 34 0" stroke-width="7"/><path id="ld8" d="M772 492L745 512"/><path id="ld16" d="M824 492L851 512"/><path id="ld32" d="M772 522L745 542"/><path id="ld64" d="M824 522L851 542"/><path id="ld1" d="M780 581h36" stroke-width="8"/></g><text id="ldA" x="960" y="482" font-size="23" text-anchor="end"></text><text id="ldB" x="960" y="565" font-size="23" text-anchor="end"></text></g><g id="lcStart" style="display:none" fill="#2a0d00" font-weight="700"><g fill="none" stroke="#2a0d00" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M693 461h52l9 42h-70z"/><path d="M702 475h34M699 489h40" stroke-width="4"/><path d="M719 516v20M710 528l9 10 9-10"/><circle cx="880" cy="503" r="37"/><path d="M880 474v38M865 499l15 16 15-16"/></g><text x="719" y="562" font-size="24" text-anchor="middle">ТОРМОЗ</text><text x="880" y="562" font-size="24" text-anchor="middle">СТАРТ</text><path d="M800 490v28M786 504h28" stroke="#2a0d00" stroke-width="6" stroke-linecap="round"/></g><g id="lcAvg" fill="#2a0d00" font-weight="700" dominant-baseline="central"><text x="652" y="483" font-size="32">л/100 км</text><text x="652" y="545" font-size="32">км/ч</text><text id="lcL" x="948" y="483" font-size="58" text-anchor="end"></text><text id="lcK" x="948" y="545" font-size="58" text-anchor="end"></text></g></g>' +
@@ -520,6 +520,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     dash.rot("ndT", dash.H, f); $("#dCool").textContent = t == null ? "" : Math.round(t) + "°";
     $("#dGear").textContent = (s && s.gear) || ""; $("#dGearB").style.display = s && s.gear ? "" : "none";
     var fl = s && s.fuel; $("#ndF").parentNode.parentNode.style.display = fl == null ? "none" : ""; $("#dFuel").style.opacity = fl == null ? (s && s.range != null ? .75 : .38) : 1; $("#dFuelT").textContent = fl != null ? "" : s && s.range != null ? "≈" + Math.round(s.range) + " км" : "нет данных"; if (fl != null) dash.rot("ndF", dash.F, fl / 100);
+    $("#dRange").textContent = fl != null && s.fuelL != null ? Math.round(s.fuelL) + " л" + (s.range != null ? " · " + Math.round(s.range) + " км" : "") : "";
     DL.forEach(function (k) { var l = LAMPS.filter(function (q) { return q.k === k; })[0]; $("#dl-" + k).setAttribute("class", "dl" + (st[k] ? " on " + l.c : "")); });
     var od = null; try { od = curOdo(); } catch (e) {}
     $("#odA").textContent = od == null ? "ввести" : Math.round(od) + ""; $("#odB").textContent = od == null ? "пробег" : (trip && !trip.demo ? trip.dist : 0).toFixed(1) + " км";
@@ -550,6 +551,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     { k: "load", l: "Нагрузка двигателя", u: "%", d: 0 },
     { k: "throttle", l: "Положение дросселя", u: "%", d: 0 },
     { k: "iat", l: "Воздух на впуске", u: "°C", d: 0 },
+    { k: "fuelL", l: "Топливо в баке", u: "л", d: 0, st: function (v) { return v < 9 ? "warn" : ""; } },
+    { k: "range", l: "Запас хода", u: "км", d: 0 },
+    { k: "outT", l: "На улице", u: "°C", d: 0 },
     { k: "maf", l: "Расход воздуха (MAF)", u: "г/с", d: 1 },
     { k: "cons", l: "Расход топлива", u: "", d: 1, custom: true },
     { k: "ltft", l: "Долговременная коррекция смеси", u: "%", d: 1, st: function (v) { return Math.abs(v) > 15 ? "crit" : Math.abs(v) > 10 ? "warn" : "ok"; } },
@@ -929,10 +933,27 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (n === 209 || n === 210) return ["Блок подушек записал удар", "crit", "Обычно блок подушек после этого меняют или восстанавливают. " + SRS_ADV];
     return ["Ошибка системы подушек безопасности", "crit", "Запишите код и покажите мастеру по подушкам. " + SRS_ADV];
   }
+  var NIS_BODY = {
+    U0415: ["Блок кузова не получал скорость от ABS", "info", "Если повторится вместе с лампой ABS, проверьте датчики колёс и блок ABS."],
+    C1708: ["Нет сигнала датчика давления, переднее левое колесо", "info", "Датчиков в колёсах нет, так и должно быть."],
+    C1709: ["Нет сигнала датчика давления, переднее правое колесо", "info", "Датчиков в колёсах нет, так и должно быть."],
+    C1710: ["Нет сигнала датчика давления, заднее правое колесо", "info", "Датчиков в колёсах нет, так и должно быть."],
+    C1711: ["Нет сигнала датчика давления, заднее левое колесо", "info", "Датчиков в колёсах нет, так и должно быть."],
+    C1729: ["Датчики шин: не было сигнала скорости", "info", "Связано с U0415."],
+    B2014: ["Нет связи с замком рулевой колонки", "warn", "Если мотор не заводится с кнопки или руль не разблокируется, проверяйте замок рулевой колонки (ESCL)."],
+    B2109: ["Реле замка рулевой колонки", "warn", "Частая болезнь этой модели. Часто появляется, если вынут предохранитель замка руля."],
+    B26E9: ["Состояние замка рулевой колонки", "warn", "Покажите автоэлектрику вместе с B2109 и B2014."],
+    B2553: ["Реле зажигания", "info", "Следите, не гаснет ли зажигание само."],
+    B2562: ["Было низкое напряжение", "info", "Обычно остаётся после слабого или снятого аккумулятора."],
+    B2604: ["Датчик положения P/N вариатора", "info", "Если мотор не заводится в P, попробуйте в N."],
+    B2607: ["Реле замка рулевой колонки", "warn", "Покажите автоэлектрику вместе с B2109."],
+    B2608: ["Реле стартера", "info", "Важно, если стартер иногда не крутит."],
+    B2617: ["Цепь реле стартера", "info", "Важно, если стартер иногда не крутит."]
+  };
   function dtcInfo(c) {
     var k = String(c).slice(0, 5);
     if (carType() === "byd" && BYD_DTC[k]) return BYD_DTC[k];
-    return DTC[c] || DTC[k] || (NIS ? srsInfo(k) : null);
+    return DTC[c] || DTC[k] || (NIS ? NIS_BODY[k] || srsInfo(k) : null);
   }
   function sevLabel(s) { return s === "crit" ? "срочно" : s === "warn" ? "внимание" : "инфо"; }
   function dtcRow(c, note) {
@@ -1089,7 +1110,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         $("#pids").textContent = "Nissan (служебный режим): скорость, обороты, педаль газа, температура, напряжение, расход воздуха, воздух на впуске";
         await afterConnect(L);
         if (my === session) await readOdoCan(L);
-        var sN = {}, nN = 0, failN = 0; bus.t = 0; bus.bad = 0; bus.last = {}; bus.first = false; bus.offT = 0; bus.oilSeen = false; bus.oilTold = false;
+        var sN = {}, nN = 0, failN = 0; bus.t = 0; bus.bad = 0; bus.last = {}; bus.first = false; bus.offT = 0; bus.oilSeen = false; bus.oilTold = false; mtr = { t: 0, bad: 0, lamps: "" };
         while (my === session) {
           while (research.busy && my === session) await new Promise(function (r) { setTimeout(r, 300); });
           for (var q = 0; q < NIS_DID.length && my === session; q++) {
@@ -1102,6 +1123,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
           }
           nN++;
           if (Date.now() - bus.t > bus.gap && my === session) { try { await readBus(L, sN); } catch (e) {} }
+          if (my === session && nN > 1) { try { await readMeter(L, sN); } catch (e) {} }
           if (sN.volt != null) batTrack(sN.volt);
           if (sN.rpm > 300) { batStarted(); engineStarted(); }
           if (car.cvt !== "no" && gbType() !== "dht" && gbType() !== "mt" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ctN = await readCvt(L); if (ctN != null) sN.cvt = ctN; try { await L.send("10C0", 2000); } catch (e) {} }
@@ -1408,11 +1430,13 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         if (/7F1778/.test(c1) && c1.indexOf("57") < 0) { raw = await ask("17FF00", 6000); c1 = clean(raw); }
         var alive = /50C0|7F10|7F17|57/.test(a + c1);
         if (!alive) { a = clean(await ask("1081")); alive = /5081|7F10/.test(a); }
-        if (!alive) { html += '<li class="dtc-group">' + u[2] + '</li><li class="empty" style="background:none;padding:0 0 6px">не отвечает через этот адаптер</li>'; $("#nisAllList").innerHTML = html; continue; }
+        if (!alive) { html += '<li class="dtc-group">' + u[2] + '</li><li class="empty" style="background:none;padding:0 0 6px">не отвечает через этот адаптер' + (u[0] === "752" ? ". Код можно прочитать по миганию лампы подушек" : "") + '</li>'; $("#nisAllList").innerHTML = html; continue; }
         seen++;
         var b = isoBytes(raw, "57"), ages = {}, codes = b ? nisParseDtc(raw, ages) : null;
-        if (!codes) { var r19 = await ask("1902FF", 5000), r18 = await ask("1800FF00", 5000); slogAdd("иной формат: " + clean(r19).slice(0, 60) + " / " + clean(r18).slice(0, 60)); }
-        html += '<li class="dtc-group">' + u[2] + '</li>' + (!codes ? '<li class="empty" style="background:none;padding:0 0 6px">блок отвечает, но формат ошибок другой. Пришлите журнал.</li>' : !codes.length ? '<li class="empty" style="background:none;padding:0 0 6px">Ошибок нет.</li>' : codes.map(function (x) { return dtcRow(x); }).join(""));
+        var notes = {};
+        if (!codes) { var u9 = isoBytes(await ask("1902FF", 5000), "5902"); if (u9) { codes = []; for (var z = 1; z + 3 < u9.length && !(u9[z] === 255 && u9[z + 1] === 255); z += 4) { var cu = decodeDtc(u9[z], u9[z + 1]); if (cu !== "P0000" && codes.indexOf(cu) < 0) { codes.push(cu); notes[cu] = u9[z + 3] & 1 ? "есть сейчас" : "была раньше"; } } codes.sort(function (x, y) { return (notes[y] === "есть сейчас") - (notes[x] === "есть сейчас"); }); } }
+        if (!codes) { var r19 = "", r18 = await ask("1800FF00", 5000); slogAdd("иной формат: " + clean(r19).slice(0, 60) + " / " + clean(r18).slice(0, 60)); }
+        html += '<li class="dtc-group">' + u[2] + '</li>' + (!codes ? '<li class="empty" style="background:none;padding:0 0 6px">блок отвечает, но формат ошибок другой. Пришлите журнал.</li>' : !codes.length ? '<li class="empty" style="background:none;padding:0 0 6px">Ошибок нет.</li>' : codes.map(function (x) { return dtcRow(x, notes[x]); }).join(""));
         $("#nisAllList").innerHTML = html;
         if (u[0] !== "752") for (var d of ["2101", "2102", "2103", "2104"]) await ask(d); /* показания блока: ищем уровень топлива и датчик масла */
         await ask("1081");
@@ -1507,6 +1531,23 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     ["421", "5C5", "60D", "625", "358"].forEach(function (id) { var d = last(id, 2); if (d == null) return; var k = id === "5C5" ? d.slice(0, 2) + d.slice(8) : d; if (bus.last[id] !== k) { ch.push(id + " " + (bus.last[id] || "—") + "→" + k); bus.last[id] = k; } });
     if (ch.length) slogAdd("шина: " + ch.join(", "));
     return !!(g || o || b);
+  }
+  var mtr = { t: 0, bad: 0, lamps: "" };
+  async function readMeter(L, sN) {
+    if (mtr.bad >= 3 || research.busy || Date.now() - mtr.t < (sN.speed > 3 ? 60000 : sN.rpm > 0 ? 20000 : 8000)) return;
+    mtr.t = Date.now(); slogOff = true; var b = null, raw = "";
+    try {
+      for (var c of ["ATSH743", "ATCRA763", "ATFCSH743", "ATFCSD300000", "ATFCSM1"]) await L.send(c, 2000);
+      raw = String(await L.send("2101", 2500)); if (/7F21/.test(clean(raw))) { await L.send("10C0", 2000); raw = String(await L.send("2101", 2500)); }
+      b = isoBytes(raw, "6101");
+    } catch (e) {} finally { try { await L.send("ATFCSM0", 2000); await restoreHdr(L); await L.send("10C0", 2000); } catch (e) {} slogOff = false; }
+    if (!b || b.length < 38) { if (++mtr.bad === 3) slogAdd("табло: не отвечает, топливо не показываю"); return; }
+    mtr.bad = 0;
+    var l = b[12]; if (l <= 90) { sN.fuelL = l; sN.fuel = Math.min(100, l / 76 * 100); }
+    if (b[37] > 0 && b[37] < 110) sN.outT = b[37] - 40;
+    var rg = b[35] * 256 + b[36]; if (rg > 0 && rg < 15000) sN.range = rg / 10;
+    var lm = b.slice(14, 35).map(function (x) { return ("0" + x.toString(16).toUpperCase()).slice(-2); }).join("");
+    if (lm !== mtr.lamps) { slogAdd("табло: топливо " + l + " л, улица " + (b[37] - 40) + " °C, лампы " + lm); mtr.lamps = lm; }
   }
   async function busWait() { for (var i = 0; i < 80 && bus.on; i++) await new Promise(function (r) { setTimeout(r, 100); }); }
   async function readBus(L, sN) {
