@@ -396,7 +396,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.80<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.81<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1339,29 +1339,34 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     showNotice("Исследование значков закончено. Меню ☰ → «Журнал для разбора», нажмите «Сохранить журнал» и пришлите файл.");
   }
   var QUICK_NIS = false;
+  var nisAsleep = false;
   async function nisQuick(L) {
+    nisAsleep = false; var say1 = function (t) { if (!slogOff) slogAdd(t); };
     try {
-      slogAdd("быстрое подключение: Nissan, протокол 6, адрес 7E0");
+      say1("быстрое подключение: Nissan, протокол 6, адрес 7E0");
       for (var c of ["ATSP6", "ATSH7E0", "ATCRA7E8", "ATAT1", "ATST64"]) await L.send(c, 2000);
       var r = clean(String(await L.send("10C0", 2500)));
-      if (r.indexOf("50C0") < 0) { slogAdd("быстрое подключение не удалось (" + r + "), обычный поиск"); OBD_HDR = "7DF"; return false; }
-      if (!(await nisRead(L, "1201"))) { slogAdd("быстрое подключение: нет данных, обычный поиск"); OBD_HDR = "7DF"; return false; }
+      if (r.indexOf("50C0") < 0) { nisAsleep = /NODATA/i.test(r); say1("быстрое подключение не удалось (" + r + ")"); OBD_HDR = "7DF"; return false; }
+      if (!(await nisRead(L, "1201"))) { say1("быстрое подключение: нет данных, обычный поиск"); OBD_HDR = "7DF"; return false; }
       OBD_HDR = "7E0"; lsSet("obdProto", "6"); return true;
-    } catch (e) { slogAdd("быстрое подключение: " + (e.message || e)); OBD_HDR = "7DF"; return false; }
+    } catch (e) { say1("быстрое подключение: " + (e.message || e)); OBD_HDR = "7DF"; return false; }
   }
   async function nisDetect(L) {
     try { await L.send("ATSH7E0", 2000); await L.send("ATCRA7E8", 2000); var r = clean(String(await L.send("10C0", 2000))); if (r.indexOf("50C0") < 0) return false; return !!(await nisRead(L, "1201")); } catch (e) { return false; }
   }
-  function nisParseDtc(raw) {
+  function nisParseDtc(raw, ages) {
     var b = isoBytes(raw, "57"); if (!b || !b.length) return [];
     var n = b[0], out = [];
-    for (var i = 0; i < n && 1 + i * 3 + 1 < b.length; i++) { var c = decodeDtc(b[1 + i * 3], b[2 + i * 3]); if (c && c !== "P0000" && out.indexOf(c) < 0) out.push(c); }
+    for (var i = 0; i < n && 1 + i * 3 + 1 < b.length; i++) { var c = decodeDtc(b[1 + i * 3], b[2 + i * 3]); if (c && c !== "P0000" && out.indexOf(c) < 0) out.push(c);
+      /* третий байт: младшие 4 бита = сколько запусков назад ошибка повторялась (сверено по журналам 17.12–01.01) */
+      var sb = b[3 + i * 3]; if (c && ages && sb != null && sb & 0x40) ages[c] = Math.min(ages[c] == null ? 999 : ages[c], (sb & 0x30) === 0x10 ? 99 : sb & 15); }
     return out;
   }
+  function ageNote(n) { if (n === 0) return "повторилась в эту поездку"; if (n > 90) return "давно не повторялась"; var d = n % 10, h = n % 100, w = d === 1 && h !== 11 ? "запуск" : d > 1 && d < 5 && (h < 12 || h > 14) ? "запуска" : "запусков"; return "не повторялась " + n + " " + w; }
   async function nisDtc(L) {
-    var res = {};
+    var res = { ages: {} };
     for (var u of [["7E0", "7E8", "eng"], ["7E1", "7E9", "cvt"]]) {
-      try { await L.send("ATSH" + u[0], 2000); await L.send("ATCRA" + u[1], 2000); await L.send("10C0", 2000); res[u[2]] = nisParseDtc(String(await L.send("17FF00", 4000))); } catch (e) { res[u[2]] = []; }
+      try { await L.send("ATSH" + u[0], 2000); await L.send("ATCRA" + u[1], 2000); await L.send("10C0", 2000); res[u[2]] = nisParseDtc(String(await L.send("17FF00", 4000)), res.ages); } catch (e) { res[u[2]] = []; }
     }
     try { await restoreHdr(L); await L.send("10C0", 2000); } catch (e) {}
     return res;
@@ -1369,8 +1374,10 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   async function readObdGroups(L) {
     if (NIS) {
       var R = await nisDtc(L); car.engN = R.eng.length; car.cvtN = R.cvt.length;
+      var notes = {}, was = car.ages || {}; Object.keys(R.ages).forEach(function (c) { notes[c] = ageNote(R.ages[c]); if (was[c] > 0 && R.ages[c] === 0) { var q = car.lastS || {}; slogAdd("ошибка " + c + " повторилась за последние 2 минуты (сейчас: об=" + Math.round(q.rpm || 0) + ", скорость=" + Math.round(q.speed || 0) + ", вода=" + (q.coolant == null ? "?" : Math.round(q.coolant)) + ")"); } });
+      car.ages = R.ages;
       var all = R.eng.concat(R.cvt.filter(function (c) { return R.eng.indexOf(c) < 0; }));
-      return { stored: all, groups: [{ name: "Двигатель", codes: R.eng }, { name: "Вариатор", codes: R.cvt }] };
+      return { stored: all, groups: [{ name: "Двигатель", codes: R.eng, notes: notes }, { name: "Вариатор", codes: R.cvt, notes: notes }] };
     }
     var st = await readCodes(L), pe = [], pm = [];
     try { pe = parseDtcResponse(await L.send("07", 8000), L.protocol, "47"); } catch (e) {}
@@ -1672,7 +1679,20 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     for (var i = 0; i < steps.length; i++) await L.send(steps[i], steps[i] === "ATZ" ? 5000 : 3000);
     NIS = false; QUICK_NIS = false;
     if (lsGet("obdNisFast", 0)) { setStatus("", "Быстрое подключение…"); QUICK_NIS = await nisQuick(L); }
-    if (!QUICK_NIS) await findProtocol(L);
+    if (!QUICK_NIS && nisAsleep) { /* известный Nissan молчит: зажигание выключено. Ждём, а не перебираем протоколы */
+      slogAdd("блок двигателя спит, жду зажигание"); setStatus("", "Зажигание выключено"); $("#btnStop").disabled = false;
+      showNotice("Связь с адаптером есть, зажигание выключено. Включите зажигание или заведите мотор: показания появятся сами.");
+      for (var w = 0; !QUICK_NIS && my === session; w++) {
+        await new Promise(function (r) { setTimeout(r, w < 40 ? 2500 : 8000); });
+        if (my !== session) break;
+        setStatus("", "Зажигание выключено"); slogOff = true; try { QUICK_NIS = await nisQuick(L); } finally { slogOff = false; }
+        if (!QUICK_NIS && w % 12 === 11) { /* раз в полминуты: вдруг адаптер переставили в другую машину */
+          try { await L.send("ATSH7DF", 2000); await L.send("ATCRA", 2000); await findProtocol(L); break; } catch (e) { if (my !== session) break; slogAdd("другая машина не найдена, жду дальше"); OBD_HDR = "7DF"; setStatus("", "Зажигание выключено"); }
+        }
+      }
+      if (/^Связь с адаптером есть/.test($("#notice").textContent)) showNotice(null);
+      if (my !== session) return;
+    } else if (!QUICK_NIS) await findProtocol(L);
     setStatus("live", "Подключено: " + (name || "адаптер")); $("#btnStop").disabled = false; $("#btnDtc").disabled = false; $("#btnDeep").disabled = false; $("#btnDeepFull").disabled = false;
     await realLoop(L, my);
   }
