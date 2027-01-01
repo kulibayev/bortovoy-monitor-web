@@ -396,7 +396,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.79<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer>БортТакт · Прототип v0.80<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1444,7 +1444,8 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       if (/\?/.test(a + m)) await L.send("ATCRA421", 2000);
       raw = await L.monitor(260);
       var ex = ["280", "358", "280", "2DE"], id2 = bus.first ? ex[bus.n++ % ex.length] : null;
-      for (var xi of id2 ? [id2] : ["280", "358", "2DE"]) { await L.send("ATCRA" + xi, 2000); raw += "\r" + String(await L.monitor(xi === "280" ? 140 : 260) || "").replace(/[^\r\n]*$/, "") + "\r"; }
+      for (var xi of id2 ? [id2] : ["280", "358", "2DE"]) { await L.send("ATCRA" + xi, 2000); var re1 = new RegExp("(^|[\\r\\n])" + xi + "[0-9A-F]{16}[\\r\\n]"); /* хватает одного целого сообщения */
+        raw += "\r" + String(await L.monitor(300, function (t) { if (re1.test(t.replace(/ /g, ""))) L.stopMonitor(); }) || "").replace(/[^\r\n]*$/, "") + "\r"; }
       bus.first = true;
       if (Date.now() - bus.snap > 6 * 3600000 && !(sN.speed > 0)) { /* один снимок всей шины за поездку: по нему ищем топливо */
         bus.snap = Date.now(); snap = {};
@@ -1455,14 +1456,14 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
         }
       }
     } catch (e) {} finally {
-      try { await L.send("ATH0", 2000); await L.send("ATCAF1", 2000); await restoreHdr(L); await L.send("10C0", 2000); } catch (e) {}
+      try { await L.send("ATH0", 2000); await L.send("ATCAF1", 2000); await L.send(OBD_HDR === "7DF" ? "ATCRA" : "ATCRA7E8", 2000); } catch (e) {} /* сеанс 10C0 ещё жив; если нет, nisRead откроет его сам */
       slogOff = false; bus.on = false;
     }
     ok = busApply(busFrames(raw), sN);
     if (snap) slogAdd("СНИМОК ШИНЫ: " + Object.keys(snap).sort().map(function (id) { return id + ":" + snap[id].join(","); }).join(" "));
     bus.bad = ok ? 0 : bus.bad + 1;
     if (bus.bad === 3) { slogAdd("шина: сообщения панели не ловятся, больше не слушаю"); ["gear", "belt", "light", "high", "door", "doors", "trunk", "fog", "brake", "left", "right", "range", "lowFuel", "bus"].forEach(function (k) { delete sN[k]; }); }
-    bus.t = Date.now(); bus.gap = Math.max(sN.speed > 3 ? 5000 : 1500, snap ? 0 : (bus.t - t0) * 4);
+    bus.t = Date.now(); bus.gap = sN.speed > 3 ? Math.max(3500, snap ? 0 : (bus.t - t0) * 3) : Math.max(1200, snap ? 0 : bus.t - t0);
   }
   async function afterConnect(L) {
     var vin = null;
