@@ -30,6 +30,12 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+body:not(.dev) .devonly { display: none !important; }
+#welcome { position: fixed; inset: 0; z-index: 90; background: rgba(4,6,8,.82); display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto; }
+#welcome[hidden] { display: none; }
+.wl { max-width: 460px; max-height: 100%; overflow-y: auto; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px 20px; }
+.wl h2 { margin: 0 0 10px; font-size: 21px; } .wl ul { margin: 0 0 18px; padding-left: 18px; } .wl li { margin: 9px 0; line-height: 1.45; } .wl a { color: var(--accent); }
+.wl button { width: 100%; min-height: 50px; font-size: 17px; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body { font-family: var(--body); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
 .wrap { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
@@ -203,6 +209,18 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
 </style>
 </head>
 <body>
+<div id="welcome" role="dialog" aria-modal="true" aria-labelledby="wlT" hidden>
+  <div class="wl">
+    <h2 id="wlT">Прежде чем начать</h2>
+    <ul>
+      <li><b>Приборы машины главнее.</b> БортТакт показывает данные с задержкой и может ошибаться. Если на табло горит красная лампа, верьте ей.</li>
+      <li><b>Не отвлекайтесь за рулём.</b> Закрепите телефон и настраивайте приложение только на стоянке.</li>
+      <li><b>Коды и советы примерные.</b> Они подсказывают, где искать, но не заменяют диагностику в сервисе.</li>
+      <li><b>Данные остаются на телефоне.</b> VIN и поездки никуда не уходят, пока вы сами их не отправите. <a href="https://kulibayev.github.io/bortovoy-monitor-web/privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a></li>
+    </ul>
+    <button id="wlOk">Понятно, начать</button>
+  </div>
+</div>
 <div class="drawer-bg" id="drawerBg" hidden></div>
 <aside class="drawer" id="drawer" aria-label="Меню" aria-hidden="true">
   <div class="drawer-head"><span class="logo" style="font-size:22px"><span>Борт<b>Такт</b></span></span><button class="ghost" id="drawerClose" aria-label="Закрыть меню" style="min-height:40px;padding:0 14px">✕</button></div>
@@ -329,12 +347,12 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     <div class="sub" id="camInfo"></div>
   </section>
   <section class="card" id="slogCard">
-    <details id="slogDet"><summary style="cursor:pointer;font-weight:600">Журнал для разбора (для Claude)</summary>
-    <div class="sub">Записывает весь обмен с адаптером. Включите зажигание, подключите адаптер, нажмите «Пройти проверку» (около 3–4 минут, машину не трогать), затем «Сохранить журнал» и пришлите файл в чат Claude.</div>
-    <div class="field"><button id="btnCheck">Пройти проверку</button><button class="ghost" id="btnSlogSave">Сохранить журнал</button><button class="ghost" id="btnSlogClear">Очистить</button></div>
-    <div class="field"><button class="ghost" id="btnNis">Исследование датчиков Nissan (≈4 мин)</button></div>
-    <div class="field"><button class="ghost" id="btnNisTrip">Поездка: найти датчик скорости</button></div>
-    <div class="field"><button class="ghost" id="btnLampRs">Исследование значков (≈7 мин, на стоянке)</button></div>
+    <details id="slogDet"><summary style="cursor:pointer;font-weight:600">Журнал для поддержки</summary>
+    <div class="sub">Записывает обмен с адаптером. Если что-то работает неверно, сохраните журнал сразу после поездки и отправьте разработчику. В файле есть VIN машины.<span class="devonly"> Режим разработчика: «Пройти проверку» занимает 3–4 минуты, машину в это время не трогать.</span></div>
+    <div class="field"><button id="btnCheck" class="devonly">Пройти проверку</button><button class="ghost" id="btnSlogSave">Сохранить журнал</button><button class="ghost" id="btnSlogClear">Очистить</button></div>
+    <div class="field devonly"><button class="ghost" id="btnNis">Исследование датчиков Nissan (≈4 мин)</button></div>
+    <div class="field devonly"><button class="ghost" id="btnNisTrip">Поездка: найти датчик скорости</button></div>
+    <div class="field devonly"><button class="ghost" id="btnLampRs">Исследование значков (≈7 мин, на стоянке)</button></div>
     <div id="lampRs" hidden style="margin-top:10px;padding:12px;border:1px solid var(--accent);border-radius:12px">
       <div class="sub" style="display:flex;gap:8px;align-items:center"><span id="lrNum"></span><select id="lrJump" style="margin-left:auto;max-width:55%" aria-label="Перейти к шагу"></select></div>
       <div id="lrText" style="font-size:17px;font-weight:600;margin:6px 0 10px"></div>
@@ -398,7 +416,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
       <div class="pids" id="cvtDiag" style="margin-top:6px"></div>
     </div>
   </section>
-  <footer>БортТакт · Прототип v0.89<br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev</footer>
+  <footer><span id="ver">БортТакт · Прототип v0.90</span><br><b>Product by Kulibaev</b><br><a href="https://instagram.com/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Instagram</a> · <a href="https://t.me/nuriddinkulibaev" target="_blank" rel="noopener" style="color:var(--accent)">Telegram</a>: nuriddinkulibaev<br><a href="https://kulibayev.github.io/bortovoy-monitor-web/privacy.html" target="_blank" rel="noopener" style="color:var(--accent)">Конфиденциальность</a></footer>
 </div>
 
 <script src="three.min.js"></script>
@@ -1122,8 +1140,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
             sN = {}; nN = 0; failN = 0; bus.t = 0; bus.bad = 0; bus.offT = 0; bus.oilSeen = false; bus.runT = 0; bus.oilN = 0; mtr.t = 0; continue;
           }
           nN++;
-          if (Date.now() - bus.t > bus.gap && my === session) { try { await readBus(L, sN); } catch (e) {} }
-          if (my === session && nN > 1) { try { await readMeter(L, sN); } catch (e) {} }
+          var l32 = isL32();
+          if (l32 && Date.now() - bus.t > bus.gap && my === session) { try { await readBus(L, sN); } catch (e) {} }
+          if (l32 && my === session && nN > 1) { try { await readMeter(L, sN); } catch (e) {} }
           if (sN.volt != null) batTrack(sN.volt);
           if (sN.rpm > 300) { batStarted(); engineStarted(); }
           if (car.cvt !== "no" && gbType() !== "dht" && gbType() !== "mt" && Date.now() - car.lastCvt > 8000) { car.lastCvt = Date.now(); var ctN = await readCvt(L); if (ctN != null) sN.cvt = ctN; try { await L.send("10C0", 2000); } catch (e) {} }
@@ -1550,6 +1569,7 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     var lm = b.slice(14, 35).map(function (x) { return ("0" + x.toString(16).toUpperCase()).slice(-2); }).join("");
     if (lm !== mtr.lamps) { slogAdd("табло: топливо " + l + " л, улица " + (b[37] - 40) + " °C, лампы " + lm); mtr.lamps = lm; }
   }
+  function isL32() { return /^1N4[AB]L2..[0-9X][789ABC]/.test(carVin() || "") || (!carVin() && !!lsGet("obdNisFast", 0)); }
   async function busWait() { for (var i = 0; i < 80 && bus.on; i++) await new Promise(function (r) { setTimeout(r, 100); }); }
   async function readBus(L, sN) {
     if (!L.monitor || bus.bad >= 3 || research.busy) return;
@@ -3398,9 +3418,9 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
   /* ---------- Меню (дравер) ---------- */
   (function () {
     var body = $("#drawerBody");
-    [["histCard", "История поездок"], ["svcCard", "Обслуживание"], ["servCard", "Для сервиса"], ["rsCard", "Исследование BYD: пробеги EV и HEV"], ["slogCard", "Журнал для разбора (для Claude)"], ["howCard", "Как подключить настоящую машину"]].forEach(function (it) {
+    [["histCard", "История поездок"], ["svcCard", "Обслуживание"], ["servCard", "Для сервиса"], ["rsCard", "Исследование BYD: пробеги EV и HEV"], ["slogCard", "Журнал для поддержки"], ["howCard", "Как подключить настоящую машину"]].forEach(function (it) {
       var c = document.getElementById(it[0]); if (!c) return;
-      var d = document.createElement("details"); d.className = "dsec"; d.id = "ds-" + it[0];
+      var d = document.createElement("details"); d.className = "dsec" + (it[0] === "rsCard" ? " devonly" : ""); d.id = "ds-" + it[0];
       var sm = document.createElement("summary"); sm.textContent = it[1]; d.appendChild(sm); d.appendChild(c); body.appendChild(d);
       var inner = c.querySelector(":scope > details"); if (inner) inner.open = true;
     });
@@ -3411,6 +3431,17 @@ button.where { min-height: 34px; padding: 0 12px; font-size: 13px; margin-left: 
     if (open && sec) { var x = document.getElementById("ds-" + sec); if (x) { x.open = true; setTimeout(function () { x.scrollIntoView({ block: "start" }); }, 250); } }
   }
   window.openMenu = drawer;
+  /* режим разработчика: 7 нажатий на номер версии. Тем, кто пользовался приложением раньше, он включён */
+  var dev = lsGet("obdDev", null);
+  if (dev == null) { dev = localStorage.getItem("obdAgree") == null && (localStorage.getItem("obdNisFast") != null || localStorage.getItem("obdLrStep") != null || localStorage.getItem("obdTrips") != null) ? 1 : 0; lsSet("obdDev", dev); }
+  document.body.classList.toggle("dev", !!dev);
+  var vT = 0, vN = 0;
+  $("#ver").addEventListener("click", function () {
+    var n = Date.now(); vN = n - vT < 800 ? vN + 1 : 1; vT = n; if (vN < 7) return; vN = 0;
+    dev = dev ? 0 : 1; lsSet("obdDev", dev); document.body.classList.toggle("dev", !!dev); showNotice(dev ? "Режим разработчика включён: исследования в меню ☰." : "Режим разработчика выключен.");
+  });
+  if (!lsGet("obdAgree", 0)) { $("#welcome").hidden = false; setTimeout(function () { $("#wlOk").focus({ preventScroll: true }); }, 50); }
+  $("#wlOk").addEventListener("click", function () { lsSet("obdAgree", 1); $("#welcome").hidden = true; });
   $("#menuBtn").addEventListener("click", function () { drawer(true); });
   $("#drawerClose").addEventListener("click", function () { drawer(false); });
   $("#drawerBg").addEventListener("click", function () { drawer(false); });
